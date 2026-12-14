@@ -20,9 +20,9 @@ function loadScriptOnce_(src) {
 }
 
 /** 可匯出的系統欄位（表單題目另外列） */
-function exportSystemFields_(groups) {
+function exportSystemFields_(groups, project) {
   function g(s) { return s.groupId && groups[s.groupId] ? groups[s.groupId] : null; }
-  return [
+  var list = [
     { key: 'sys:no', label: '序號', get: function (s, i) { return String(i + 1); } },
     { key: 'sys:status', label: '狀態', get: function (s) { return s.status; } },
     { key: 'sys:room', label: '房間', get: function (s) { return s.room || ''; } },
@@ -38,9 +38,21 @@ function exportSystemFields_(groups) {
     { key: 'sys:notified', label: '結果通知', get: function (s) { return /^\d{4}-\d{2}-\d{2}T/.test(s.notified) ? '已寄出 ' + fmtTime(s.notified.split(' ')[0]) : (s.notified || ''); } },
     { key: 'sys:arrive', label: '交通（來）', get: function (s) { var t = exportTransport_(s); return t ? t.arrive + (t.arriveNote ? '（' + t.arriveNote + '）' : '') : ''; } },
     { key: 'sys:leave', label: '交通（回）', get: function (s) { var t = exportTransport_(s); return t ? t.leave + (t.leaveNote ? '（' + t.leaveNote + '）' : '') : ''; } },
+    { key: 'sys:size', label: '營服尺寸', get: function (s) { var t = exportTransport_(s); return t && t.size ? t.size : ''; } },
     { key: 'sys:consent', label: '同意書', get: function (s) { return s.consent ? '已簽 ' + fmtTime(s.consent.t) : ''; } },
     { key: 'sys:last', label: '最新備註', get: function (s) { var h = s.history || []; return h.length ? h[h.length - 1].msg : ''; } }
   ];
+  // 自訂表單的每一題（單選、多選、簡答）：學員最後一次填的答案
+  ((project && project.customForms) || []).forEach(function (f) {
+    (f.items || []).forEach(function (it) {
+      if (['single', 'multi', 'text'].indexOf(it.type) < 0) return;
+      list.push({ key: 'cf:' + f.id + ':' + it.id, label: f.title + '｜' + it.label, get: function (s) {
+        var r = (s.forms || []).filter(function (x) { return x.kind === 'c-' + f.id; }).pop(), v = r && r.ans ? r.ans[it.id] : '';
+        return Array.isArray(v) ? v.join('、') : (v || '');
+      } });
+    });
+  });
+  return list;
 }
 
 /** 學員最近一次填的交通方式調查 */
@@ -72,7 +84,7 @@ var EXPORT_TOOLS = [
  */
 function openExportDialog(o) {
   var p = o.project;
-  var sys = exportSystemFields_(o.groups || {});
+  var sys = exportSystemFields_(o.groups || {}, p);
   var questions = (p.questions || []).slice();
   (o.all || []).forEach(function (s) { Object.keys(s.data || {}).forEach(function (k) { if (questions.indexOf(k) < 0) questions.push(k); }); });
   var display = o.displayCols || [];
