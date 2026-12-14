@@ -17,6 +17,7 @@
   <script src="assets/config.js"></script>
   <script src="assets/app.js"></script>
   <script src="assets/export.js"></script>
+  <script src="assets/custom-forms.js"></script>
   <script src="assets/settings-form.js"></script>
 </head>
 <body>
@@ -151,11 +152,13 @@ App.page('students', function (root, params) {
     return c ? c[1] : k;
   }
   function squadLabel(k) { return k === '0' ? '未分隊' : '第 ' + k + ' 隊'; }
-  function transportLabel(k) { return k === 'none' ? '交通未填' : (k.slice(0, 2) === 'a:' ? '來：' : '回：') + k.slice(2); }
-  /** 這位學員符不符合交通方式的某個篩選 */
+  function transportLabel(k) { return k === 'none' ? '交通未填' : k === 'znone' ? '營服未填' : (k.slice(0, 2) === 'a:' ? '來：' : k.slice(0, 2) === 'z:' ? '營服：' : '回：') + k.slice(2); }
+  /** 這位學員符不符合交通方式的某個篩選（'z:M' 是營服尺寸、'znone' 是還沒選尺寸） */
   function transportIs(s, k) {
     var t = lastTransport(s);
     if (k === 'none') return !t;
+    if (k === 'znone') return !(t && t.size);
+    if (k.slice(0, 2) === 'z:') return !!t && t.size === k.slice(2);
     return !!t && (k.slice(0, 2) === 'a:' ? t.arrive : t.leave) === k.slice(2);
   }
   /** 交通方式的選項：專案設定的選項，加上學員填過、後來被拿掉的選項 */
@@ -546,6 +549,9 @@ App.page('students', function (root, params) {
     var cs = transportChoices();
     items.push({ header: '怎麼來' }); cs.forEach(function (c) { add('a:' + c); });
     items.push({ header: '怎麼離開' }); cs.forEach(function (c) { add('l:' + c); });
+    var tf = (D.project.forms || []).filter(function (x) { return x.kind === 'transport'; })[0] || {}, zs = (tf.sizeOn !== false ? tf.sizeChoices || [] : []).slice();
+    D.students.forEach(function (x) { var t = lastTransport(x); if (t && t.size && zs.indexOf(t.size) < 0) zs.push(t.size); });
+    if (zs.length) { items.push({ header: '營服尺寸' }); add('znone'); zs.forEach(function (z) { add('z:' + z); }); }
     items.push({ sep: true }, { label: '清除交通篩選', onClick: function () { transportSet = {}; renderTable(); } });
     popMenu($('#st-transport-filter', root), items);
   }
@@ -888,7 +894,7 @@ App.page('students', function (root, params) {
       var out = {};
       list.forEach(function (f) {
         var o = {};
-        if (f.kind === 'transport') { if (f.open) o.on = true; }
+        if (f.kind === 'transport') { if (f.open) o.on = true; if (f.sizeOn === false) o.noSize = true; }
         else if (f.kind === 'consent') { if (f.open) o.on = true; if (f.mode && f.mode !== 'online') o.mode = f.mode; if (f.keepMonths !== undefined && f.keepMonths !== 12) o.keepMonths = f.keepMonths; }
         else if (!f.open) o.off = true;
         (f.fields || ['title', 'intro', 'done', 'button']).forEach(function (k) { if (f[k + 'Own']) o[k] = f[k]; });
@@ -942,15 +948,24 @@ App.page('students', function (root, params) {
         });
         row.appendChild(ks);
       }
-      // 交通方式調查：已錄取的學員填了多少、各選項幾人
-      if (f.kind === 'transport') row.appendChild(transportSummary(f));
+      // 交通方式調查：營服尺寸要不要一起問；已錄取的學員填了多少、各選項幾人
+      if (f.kind === 'transport') {
+        var zs = el('<div class="pf-mode"><label class="check"><input type="checkbox"' + (f.sizeOn !== false ? ' checked' : '') + (ro ? ' disabled' : '') + '><span>一起調查營服尺寸</span></label><span class="small muted"></span></div>');
+        $$('span', zs)[1].textContent = f.sizeOn !== false ? '選項：' + (f.sizeChoices || []).join('、') + '（按「編輯內容」可以增減）' : '不問營服尺寸';
+        $('input', zs).addEventListener('change', function (e) {
+          var on = e.target.checked;
+          saveForms(function (out) { if (on) delete out.transport.noSize; else out.transport.noSize = true; }, on ? '交通方式調查會一起問營服尺寸' : '交通方式調查不再問營服尺寸');
+        });
+        row.appendChild(zs);
+        row.appendChild(transportSummary(f));
+      }
       if ($('[data-a=edit]', row)) $('[data-a=edit]', row).addEventListener('click', function () {
         openFormEditor(f, '只影響這個專案；跟系統預設一樣的部分會繼續跟著預設。').then(function (v) {
           if (v) saveForms(function (out) { flds.forEach(function (k) { out[f.kind][k] = v[k]; }); }, '已儲存「' + f.name + '」');
         });
       });
       if ($('[data-a=reset]', row)) $('[data-a=reset]', row).addEventListener('click', function () {
-        saveForms(function (out) { var keep = {}; ['on', 'off', 'mode', 'keepMonths'].forEach(function (k) { if (out[f.kind][k] !== undefined) keep[k] = out[f.kind][k]; }); out[f.kind] = keep; }, '「' + f.name + '」改回跟著系統預設');
+        saveForms(function (out) { var keep = {}; ['on', 'off', 'mode', 'keepMonths', 'noSize'].forEach(function (k) { if (out[f.kind][k] !== undefined) keep[k] = out[f.kind][k]; }); out[f.kind] = keep; }, '「' + f.name + '」改回跟著系統預設');
       });
       box.appendChild(row);
     });
@@ -970,19 +985,86 @@ App.page('students', function (root, params) {
       done.forEach(function (s) { var v = lastTransport(s)[k]; c[v] = (c[v] || 0) + 1; });
       return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).map(function (k2) { return k2 + ' ' + c[k2]; }).join('、') || '—';
     }
+    // 營服尺寸：照選項順序列出各尺寸幾件，還有誰還沒選尺寸
+    var sizeOn = f.sizeOn !== false, noSize = sizeOn ? done.filter(function (s) { return !lastTransport(s).size; }) : [];
+    function sizeCount() {
+      var c = {}, order = (f.sizeChoices || []).slice();
+      done.forEach(function (s) { var z = lastTransport(s).size; if (z) { c[z] = (c[z] || 0) + 1; if (order.indexOf(z) < 0) order.push(z); } });
+      return order.filter(function (z) { return c[z]; }).map(function (z) { return z + ' ' + c[z]; }).join('、') || '—';
+    }
     var box = el('<div class="pf-mode tp-sum"><span class="small muted">填寫狀況</span><span class="small"></span></div>');
     $$('span', box)[1].innerHTML = '已錄取 ' + list.length + ' 人，已填 ' + done.length + ' 人' +
       (done.length ? '<br>怎麼來：' + esc(count('arrive')) + '<br>怎麼離開：' + esc(count('leave')) : '') +
+      (sizeOn && done.length ? '<br>營服尺寸：' + esc(sizeCount()) : '') +
       (miss.length ? '<br><span class="muted">還沒填：' + esc(miss.slice(0, 30).map(function (s) { return s.name; }).join('、') + (miss.length > 30 ? ' 等 ' + miss.length + ' 人' : '')) + '</span>' : '') +
-      '<br><span class="muted">每位學員的答案在學員資料的「交通方式」，匯出 PDF 可選「交通（來）」「交通（回）」欄。</span>';
+      (noSize.length ? '<br><span class="muted">填了交通方式、還沒選營服尺寸：' + esc(noSize.slice(0, 30).map(function (s) { return s.name; }).join('、') + (noSize.length > 30 ? ' 等 ' + noSize.length + ' 人' : '')) + '（學員專區會提醒補填）</span>' : '') +
+      '<br><span class="muted">每位學員的答案在學員資料的「交通方式」，匯出 PDF 可選「交通（來）」「交通（回）」' + (sizeOn ? '「營服尺寸」' : '') + '欄。</span>';
     return box;
   }
 
   /** 預製表單：獨立的抽屜，開關、連結、內容都在這裡 */
   function openForms() {
     var d = drawer({ title: '預製表單', sub: esc(D.project.prefix + '　·　' + D.project.name), guard: false });   // 每個改動都立即儲存
-    d.body.innerHTML = '<div class="drawer-section"><p class="hint" style="margin-top:0">學員不用登入，輸入姓名與身分證字號就能填，只會查到、寫回這個專案的報名資料。信件放 {{匯款回報按鈕}}、{{取消候補按鈕}}、{{取消報名按鈕}}、{{簽署同意書按鈕}}、{{交通方式調查按鈕}} 會出現置中的按鈕。「交通方式調查」預設關閉，按「編輯內容」寫好交通資訊（哪幾班客運能到、高鐵最晚集合時間…）再打開，營前通知會帶出 {{交通資訊}} 和填寫按鈕。「線上同意書」預設關閉，請先確認兩份同意書的文字再打開；簽名與上傳的檔案存在系統帳號的 Google 雲端硬碟。內容沒改的跟著系統預設（系統管理 → 預製表單）；改動會立即儲存，只影響這個專案。</p><div class="pf-list"></div></div>';
+    d.body.innerHTML = '<div class="drawer-section"><p class="hint" style="margin-top:0">學員不用登入，輸入姓名與身分證字號就能填，只會查到、寫回這個專案的報名資料。信件放 {{匯款回報按鈕}}、{{取消候補按鈕}}、{{取消報名按鈕}}、{{簽署同意書按鈕}}、{{交通方式調查按鈕}} 會出現置中的按鈕。「交通方式調查」預設關閉，按「編輯內容」寫好交通資訊（哪幾班客運能到、高鐵最晚集合時間…）再打開，營前通知會帶出 {{交通資訊}} 和填寫按鈕。「線上同意書」預設關閉，請先確認兩份同意書的文字再打開；簽名與上傳的檔案存在系統帳號的 Google 雲端硬碟。內容沒改的跟著系統預設（系統管理 → 預製表單）；改動會立即儲存，只影響這個專案。</p><div class="pf-list"></div></div>' +
+      '<div class="drawer-section"><h3>自訂表單</h3><p class="hint" style="margin-top:0">自己做簡單的表單：單選、多選、簡答，也可以放圖片和網址。學員一樣輸入姓名與身分證字號（或從學員專區）找到自己的報名再填，可以重填，以最後一次為準。打開之後學員專區會出現填寫按鈕；寄信時可以用信件的「按鈕」格式貼上表單連結。答案在學員資料、「回覆」，匯出 PDF 也能選各題的欄位。</p><div class="cf-list"></div></div>';
     renderFormSettings($('.pf-list', d.body));
+    renderCustomForms($('.cf-list', d.body));
+  }
+
+  /** 自訂表單清單：開關、連結、回覆、編輯、刪除；每個動作直接存 */
+  function renderCustomForms(box) {
+    var ro = RO(), list = D.project.customForms || [];
+    function save(next, msg) {
+      return withBusy(api('updateProjectSettings', prefix, { customForms: next.map(cfClean) })).then(function () {
+        toast(msg); cacheClear();
+        return load().then(function () { if ($('.cf-list')) renderCustomForms($('.cf-list')); });
+      });
+    }
+    box.innerHTML = '';
+    if (!list.length) box.appendChild(el('<div class="small muted" style="padding:4px 0 10px">還沒有自訂表單。</div>'));
+    var eligible = D.students.filter(function (s) { return CF_STATUSES.indexOf(s.status) >= 0; });
+    list.forEach(function (f, i) {
+      var n = eligible.filter(function (s) { return cfLast(s, f); }).length;
+      var row = el('<div class="pf-set"><label class="check"><input type="checkbox"' + (f.on ? ' checked' : '') + (ro ? ' disabled' : '') + '><span><b></b></span></label>' +
+        '<span class="small muted grow pf-state"></span>' +
+        (f.url ? '<button class="btn sm ghost" type="button" data-a="copy">複製連結</button><a class="btn sm ghost" target="_blank" rel="noopener" data-a="open">打開</a>' : '') +
+        '<button class="btn sm ghost" type="button" data-a="replies">回覆</button>' +
+        (ro ? '' : '<button class="btn sm ghost" type="button" data-a="del">刪除</button><button class="btn sm" type="button" data-a="edit">編輯</button>') + '</div>');
+      $('b', row).textContent = f.title;
+      $('.pf-state', row).textContent = (f.on ? '開放中' : '已關閉') + '・' + cfQuestions(f).length + ' 題・已錄取 ' + eligible.length + ' 人，已填 ' + n + ' 人';
+      if ($('[data-a=open]', row)) $('[data-a=open]', row).href = f.url;
+      if ($('[data-a=copy]', row)) $('[data-a=copy]', row).addEventListener('click', function () {
+        (navigator.clipboard ? navigator.clipboard.writeText(f.url) : Promise.reject()).then(function () { toast('已複製表單連結'); }).catch(function () { prompt('表單連結', f.url); });
+      });
+      $('input', row).addEventListener('change', function (e) {
+        var on = e.target.checked, next = list.map(cfClean);
+        next[i].on = on;
+        save(next, on ? '已開放「' + f.title + '」，學員專區會出現填寫按鈕' : '已關閉「' + f.title + '」').catch(function (er) { e.target.checked = !on; toast(er.message, true); });
+      });
+      $('[data-a=replies]', row).addEventListener('click', function () {
+        openCustomFormReplies(f, D.students, { prefix: prefix, url: f.url, openStudent: function (id) { var hit = D.students.filter(function (x) { return x.id === id; })[0]; if (hit) openDetail(hit); } });
+      });
+      if ($('[data-a=edit]', row)) $('[data-a=edit]', row).addEventListener('click', function () {
+        openCustomFormEditor(f, { prefix: prefix, save: function (v) { var next = list.map(cfClean); next[i] = v; return save(next, '已儲存「' + v.title + '」'); } });
+      });
+      if ($('[data-a=del]', row)) $('[data-a=del]', row).addEventListener('click', function () {
+        confirmDialog({ title: '刪除「' + f.title + '」？', danger: true, okLabel: '刪除',
+          lines: [n ? '已經有 ' + n + ' 位學員填過；答案會留在學員的狀態紀錄，但不能再從「回覆」查看或匯出。' : '還沒有人填過。', '信裡或別處貼過的表單連結會失效。'] }).then(function (ok) {
+          if (!ok) return;
+          var next = list.map(cfClean); next.splice(i, 1);
+          save(next, '已刪除「' + f.title + '」').catch(function (er) { toast(er.message, true); });
+        });
+      });
+      box.appendChild(row);
+    });
+    if (!ro) {
+      var add = el('<div style="padding-top:10px"><button class="btn sm primary" type="button">＋ 新增自訂表單</button></div>');
+      $('button', add).addEventListener('click', function () {
+        if (list.length >= CF_LIMITS.forms) { toast('每個專案最多 ' + CF_LIMITS.forms + ' 張自訂表單', true); return; }
+        openCustomFormEditor(null, { prefix: prefix, save: function (v) { return save(list.map(cfClean).concat([v]), '已新增「' + v.title + '」，確認內容後勾選就會開放'); } });
+      });
+      box.appendChild(add);
+    }
   }
 
   /** 各小隊的專輔、隨輔：預設每隊 2 位專輔、2 位隨輔，可增減；聯絡方式選填 */
@@ -1601,11 +1683,21 @@ App.page('students', function (root, params) {
       ['房間', s.room || ((p.rooms && p.rooms.rooms.length) ? '未分房' : '—')],
       ['交通方式', (function () {
         var t = lastTransport(s), tf = (p.forms || []).filter(function (x) { return x.kind === 'transport'; })[0];
-        return t ? '來 ' + transportText(t.arrive, t.arriveNote) + '，回 ' + transportText(t.leave, t.leaveNote) + '（' + fmtTime(t.t) + ' 填）' : tf && tf.open ? '還沒填' : '—';
+        return t ? '來 ' + transportText(t.arrive, t.arriveNote) + '，回 ' + transportText(t.leave, t.leaveNote) + (t.size ? '，營服 ' + t.size : tf && tf.open && tf.sizeOn !== false ? '，營服尺寸還沒選' : '') + '（' + fmtTime(t.t) + ' 填）' : tf && tf.open ? '還沒填' : '—';
       })()],
       ['團報', g ? g.names.join('、') + '（預期 ' + g.expected + ' 人' + (s.groupIncomplete ? '，未齊' : '') + (g.reserved ? '，預留 ' + g.reserved + ' 名額至 ' + fmtTime(g.holdUntil) : '') + '）' : (s.partners && s.partners.length ? '填寫同伴：' + s.partners.join('、') : '個人報名')],
       ['結果通知', /^\d{4}-\d{2}-\d{2}T/.test(s.notified) ? '已寄出（' + fmtTime(s.notified.split(' ')[0]) + '）' : (s.notified || '—')]
     ];
+    // 自訂表單的答案：開放中或學員填過的表單，接在交通方式後面
+    var cfRows = (p.customForms || []).filter(function (f) { return f.on || cfLast(s, f); }).map(function (f) {
+      var r = cfLast(s, f);
+      if (!r) return ['表單：' + f.title, '還沒填'];
+      var parts = cfQuestions(f).map(function (q) { var v = cfAnswerText((r.ans || {})[q.id]); return v ? q.label + '：' + v : ''; }).filter(Boolean);
+      if (r.note) parts.push('任何想說的話：' + r.note);
+      return ['表單：' + f.title, parts.join('；') + '（' + fmtTime(r.t) + ' 填）'];
+    });
+    var tpAt = sys.map(function (x) { return x[0]; }).indexOf('交通方式') + 1;
+    sys = sys.slice(0, tpAt).concat(cfRows, sys.slice(tpAt));
     var html = '';
     var rq = lastRefundReq(s), rqOpen = !!refundReq(s);
     if (rq) {

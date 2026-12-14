@@ -833,3 +833,35 @@ a.tile-link:hover { text-decoration: underline; }
 .active-filter .btn { margin-left: 4px; }
 .chip.on:hover { color: #fff; }
 @media (max-width: 760px) { .active-filter { padding: 8px 14px; } }
+/* 自訂表單：編輯器與回覆 */
+.cf-modal { max-width: 760px; }
+.cf-ed { display: flex; flex-direction: column; gap: 14px; }
+.cf-sec-title { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cf-items { display: flex; flex-direction: column; gap: 10px; }
+.cf-item { border: 1px solid var(--line); border-radius: var(--radius-md, 12px); background: var(--surface-2); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.cf-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cf-item-head .grow { flex: 1 1 auto; }
+.cf-item-body { display: flex; flex-direction: column; gap: 10px; }
+.cf-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.cf-row .grow { flex: 1 1 240px; min-width: 0; }
+.cf-type { flex: 0 0 120px; }
+.cf-up { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cf-img-pv { max-width: 100%; max-height: 220px; object-fit: contain; align-self: flex-start; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+.cf-img-pv.hidden { display: none; }
+.cf-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cf-empty { padding: 12px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+.cf-stat { padding: 10px 0; border-bottom: 1px dashed var(--line); display: flex; flex-direction: column; gap: 6px; }
+.cf-stat:last-child { border-bottom: 0; }
+.cf-stat-q { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.cf-bar-row { display: grid; grid-template-columns: minmax(80px, 34%) 1fr 52px; align-items: center; gap: 10px; font-size: 13px; }
+.cf-bar-row .bar { margin-top: 0; }
+.cf-bar-label { overflow-wrap: anywhere; }
+.cf-bar-n { text-align: right; color: var(--text-2); }
+.cf-text-ans { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; max-height: 260px; overflow: auto; }
+.cf-text-ans b { margin-right: 8px; font-weight: 600; }
+.cf-table-wrap { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 10px; }
+.cf-table { font-size: 13px; }
+.cf-table th, .cf-table td { white-space: nowrap; padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cf-table td { white-space: pre-wrap; min-width: 80px; max-width: 260px; overflow-wrap: anywhere; }
+.cf-table .link { border: 0; background: none; color: var(--brand); cursor: pointer; padding: 0; font: inherit; text-align: left; }
+.cf-sum { font-size: 13px; }

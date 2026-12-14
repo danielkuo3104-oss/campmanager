@@ -56,6 +56,14 @@
     .pf-choices input { accent-color: var(--brand, #2f5d62); margin: 0; }
     .pf-choices label:has(input:checked) { border-color: var(--brand, #2f5d62); background: var(--brand-soft, #e6efed); font-weight: 500; }
     .pf-other[hidden] { display: none; }
+    .pf-hint { font-size: 13px; color: var(--text-2); line-height: 1.6; }
+    /* 自訂表單：圖片、網址 */
+    .pf-img { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    .pf-img img { display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2, #f4f5f3); }
+    .pf-img figcaption { font-size: 13px; color: var(--text-2); line-height: 1.6; }
+    .pf-link { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--brand, #2f5d62); text-decoration: none; font-weight: 500; background: var(--surface, #fff); }
+    .pf-link span { min-width: 0; overflow-wrap: anywhere; }
+    .pf-link svg { flex: none; }
     @media (min-width: 521px) { .pf-mask { align-items: center; } }
     @media (max-width: 520px) { .pf-row { grid-template-columns: 1fr; } .pf-body { padding: 20px 16px; } }
   </style>
@@ -162,6 +170,20 @@
         '<div class="pf-row"><label class="field"><span>匯款金額（元）</span><input class="input" name="amount" inputmode="numeric" maxlength="9" value="' + esc(r.price) + '"><span class="hint">只填數字，例如 6000</span></label>' +
         '<label class="field"><span>匯款日期</span><input class="input" name="date" type="date" value="' + esc(r.today) + '"></label></div>' +
         '<label class="field"><span>匯款人姓名</span><input class="input" name="payer" maxlength="40" autocomplete="off" placeholder="選填，例如 王媽媽"><span class="hint">用家長或其他人的帳戶匯款時請填，方便籌辦團隊對帳</span></label>';
+    } else if (F.custom) {
+      var last = r.custom && r.custom.last, la = last ? last.ans || {} : {};
+      if (last) fields += '<div class="pf-msg">你在 ' + esc(last.t) + ' 填過了，下面帶入上次的答案。改好再送出，籌辦團隊以最後一次為準。</div>';
+      F.items.forEach(function (it) {
+        if (it.type === 'image') { fields += '<figure class="pf-img"><img src="' + esc(it.url) + '" alt="' + esc(it.label || '圖片') + '" loading="lazy">' + (it.label ? '<figcaption>' + esc(it.label) + '</figcaption>' : '') + '</figure>'; return; }
+        if (it.type === 'link') { fields += '<a class="pf-link" href="' + esc(it.url) + '" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span>' + esc(it.label || it.url) + '</span></a>'; return; }
+        var qh = '<span>' + esc(it.label) + (it.required ? '<em>*</em>' : '') + '</span>' + (it.hint ? '<span class="pf-hint">' + esc(it.hint) + '</span>' : '');
+        var cur = la[it.id];
+        if (it.type === 'text') { fields += '<label class="field">' + qh + '<input class="input" name="q_' + it.id + '" maxlength="500" value="' + esc(cur || '') + '"' + (it.required ? ' required' : '') + '></label>'; return; }
+        var multi = it.type === 'multi', curList = Array.isArray(cur) ? cur : cur ? [cur] : [];
+        fields += '<div class="field">' + qh + (multi ? '<span class="pf-hint">可以複選</span>' : '') + '<div class="pf-choices" role="' + (multi ? 'group' : 'radiogroup') + '">' + it.options.map(function (c) {
+          return '<label><input type="' + (multi ? 'checkbox' : 'radio') + '" name="q_' + it.id + '" value="' + esc(c) + '"' + (curList.indexOf(c) >= 0 ? ' checked' : '') + (it.required && !multi ? ' required' : '') + '>' + esc(c) + '</label>';
+        }).join('') + '</div></div>';
+      });
     } else if (kind === 'transport') {
       var tp = r.transport || { choices: [], last: null };
       if (tp.infoHtml) fields += '<div class="pf-info-box">' + tp.infoHtml + '</div>';
@@ -173,6 +195,14 @@
         }).join('') + '</div>' +
           '<label class="field pf-other" data-other="' + x[0] + '"' + (cur === tp.other ? '' : ' hidden') + '><span>請說明交通方式<em>*</em></span><input class="input" name="' + x[0] + 'Note" maxlength="60" placeholder="例如 自己騎機車" value="' + esc(note) + '"></label></div>';
       });
+      // 營服尺寸：和交通方式一起填
+      if (tp.sizeOn) {
+        var curSize = tp.last ? tp.last.size : '';
+        if (tp.last && !curSize) fields += '<div class="pf-msg">上次填的時候還沒有營服尺寸，請補選營服尺寸再送出。</div>';
+        fields += '<div class="field"><span>營服尺寸<em>*</em></span><div class="pf-choices" role="radiogroup">' + tp.sizes.map(function (c) {
+          return '<label><input type="radio" name="size" value="' + esc(c) + '"' + (c === curSize ? ' checked' : '') + ' required>' + esc(c) + '</label>';
+        }).join('') + '</div></div>';
+      }
     } else {
       if (r.refundHtml) fields += '<div class="pf-policy">' + r.refundHtml + '</div>';
       fields += '<label class="field"><span>取消原因<em>*</em></span><textarea class="input" name="reason" rows="2" maxlength="500" required></textarea></label>';
@@ -188,7 +218,7 @@
       }
     }
     fields += '<label class="field"><span>' + esc(F.noteLabel) + '</span><textarea class="input" name="note" rows="3" maxlength="1000" placeholder="選填"></textarea></label>';
-    var danger = kind !== 'pay' && kind !== 'transport';
+    var danger = kind !== 'pay' && kind !== 'transport' && !F.custom;
     body.innerHTML = html + '<form class="pf-steps" id="pf-send">' + fields +
       '<label class="check"><input type="checkbox" name="me" required><span>以上是我的報名資料' + (danger && !r.paid ? '，確定要取消（無法復原）' : '') + '</span></label>' +
       '<div class="pf-err"></div><div class="row" style="gap:8px;display:flex;flex-wrap:wrap"><button class="btn ' + (danger ? 'danger' : 'primary') + '" type="submit">送出</button>' + (r.viaPortal ? '' : '<button class="btn ghost" type="button" id="pf-back">不是我，重新查詢</button>') + '</div></form>';
@@ -222,7 +252,29 @@
           if (!miss && data[x[0]] === tp2.other && !data[x[0] + 'Note']) miss = x[1] + '選了「' + tp2.other + '」，請說明交通方式';
           if (data[x[0]] !== tp2.other) data[x[0] + 'Note'] = '';
         });
+        if (!miss && tp2.sizeOn) {
+          var sz = form.querySelector('input[name=size]:checked');
+          data.size = sz ? sz.value : '';
+          if (!data.size) miss = '請選擇營服尺寸';
+        }
         if (miss) { err.textContent = miss; return; }
+      }
+      var crow = [];
+      if (F.custom) {
+        data.ans = {};
+        var cmiss = '';
+        F.items.forEach(function (it) {
+          if (it.type === 'image' || it.type === 'link') return;
+          var v;
+          if (it.type === 'text') v = form.elements['q_' + it.id].value.trim();
+          else if (it.type === 'single') { var pk = form.querySelector('input[name="q_' + it.id + '"]:checked'); v = pk ? pk.value : ''; }
+          else v = Array.prototype.map.call(form.querySelectorAll('input[name="q_' + it.id + '"]:checked'), function (b) { return b.value; });
+          var empty = Array.isArray(v) ? !v.length : !v;
+          if (empty && it.required && !cmiss) cmiss = '請回答「' + it.label + '」';
+          if (!empty) data.ans[it.id] = v;
+          crow.push([it.label, empty ? '（未填）' : Array.isArray(v) ? v.join('、') : v]);
+        });
+        if (cmiss) { err.textContent = cmiss; return; }
       }
       if (kind === 'pay' && !/^\d{5}$/.test(data.last5)) { err.textContent = '匯款帳號後五碼請填 5 位數字'; form.elements.last5.focus(); return; }
       if (kind === 'pay' && data.amount && !/^\d{1,9}$/.test(data.amount.replace(/,/g, ''))) { err.textContent = '匯款金額請填數字，例如 6000'; form.elements.amount.focus(); return; }
@@ -230,15 +282,19 @@
       // 送出前再確認一次
       var rows = [['學員姓名', who.name]];
       if (kind === 'pay') rows.push(['後五碼', data.last5], ['匯款金額', data.amount ? Number(data.amount.replace(/,/g, '')).toLocaleString('en-US') + ' 元' : '（未填）'], ['匯款日期', data.date || '（未填）'], ['匯款人姓名', data.payer || '（未填）']);
-      else if (kind === 'transport') rows.push(['怎麼來', data.arrive + (data.arriveNote ? '（' + data.arriveNote + '）' : '')], ['怎麼離開', data.leave + (data.leaveNote ? '（' + data.leaveNote + '）' : '')]);
+      else if (kind === 'transport') {
+        rows.push(['怎麼來', data.arrive + (data.arriveNote ? '（' + data.arriveNote + '）' : '')], ['怎麼離開', data.leave + (data.leaveNote ? '（' + data.leaveNote + '）' : '')]);
+        if (data.size) rows.push(['營服尺寸', data.size]);
+      }
+      else if (F.custom) rows = rows.concat(crow);
       else rows.push(['取消原因', data.reason]);
       if (data.r_bank !== undefined) rows.push(['退款銀行', data.r_bank + ' ' + data.r_branch], ['退款帳號', data.r_no], ['戶名', data.r_name]);
       if (data.note) rows.push([F.noteLabel, data.note]);
       var warn = kind === 'pay' ? '送出後狀態會改為「繳款待核覆」，籌辦團隊查帳後會寄確認信。'
-        : kind === 'transport' ? '之後有變動可以再填一次，以最後一次為準。'
+        : kind === 'transport' || F.custom ? '之後有變動可以再填一次，以最後一次為準。'
         : r.paid ? '送出後會通知籌辦團隊處理退款，退款完成前報名仍然有效。'
         : kind === 'unwait' ? '送出後會立即取消你的候補，無法復原。' : '送出後會立即取消你的報名，無法復原。';
-      confirmBox(kind === 'pay' ? '確定送出匯款回報？' : kind === 'transport' ? '確定送出交通方式？' : kind === 'unwait' ? '確定取消候補？' : '確定取消報名？', rows, warn, !danger ? false : !r.paid).then(function (yes) {
+      confirmBox(kind === 'pay' ? '確定送出匯款回報？' : kind === 'transport' ? (r.transport && r.transport.sizeOn ? '確定送出交通方式與營服尺寸？' : '確定送出交通方式？') : F.custom ? '確定送出？' : kind === 'unwait' ? '確定取消候補？' : '確定取消報名？', rows, warn, !danger ? false : !r.paid).then(function (yes) {
         if (!yes) return;
         busy(btn, true, '送出');
         call('publicSubmit', prefix, kind, who.name, who.key, data).then(function (res) {

@@ -520,7 +520,8 @@ function openFormEditor(f, desc) {
   if (f.kind === 'transport') {
     fields.push(
       { name: 'info', label: '交通資訊（我們自己寫的）', type: 'textarea', format: true, value: f.info, hint: '例如哪幾班客運能到、高鐵最晚幾點在哪裡集合、家長接送停車的地方。會顯示在表單上方，信件可放 {{交通資訊}}（營前通知已經放好；交通方式調查關閉時也會帶入，只是不附填寫按鈕）；空白就不顯示' },
-      { name: 'options', label: '交通方式的選項（一行一個）', type: 'textarea', required: true, value: f.options, hint: '「怎麼來」和「怎麼離開」共用這些選項，最多 10 個；叫「其他」的選項會多一格讓學員說明' }
+      { name: 'options', label: '交通方式的選項（一行一個）', type: 'textarea', required: true, value: f.options, hint: '「怎麼來」和「怎麼離開」共用這些選項，最多 10 個；叫「其他」的選項會多一格讓學員說明' },
+      { name: 'sizes', label: '營服尺寸的選項（一行一個）', type: 'textarea', required: true, value: f.sizes, hint: '預設 S、M、L、XL，可以自己增加（例如 XS、2XL、3XL），最多 15 個；要不要問營服尺寸在預製表單清單裡勾選' }
     );
   }
   return formDialog({ title: '編輯「' + f.name + '」', desc: desc, wide: true, okLabel: '儲存', fields: fields });
