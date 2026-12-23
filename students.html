@@ -820,6 +820,7 @@ App.page('students', function (root, params) {
         '<div class="rc-items"></div>' +
         '<button class="btn sm ghost rc-add" type="button">＋ 新增扣除項目</button>' +
         '<div class="rc-row rc-total"><span class="rc-l">實際退款金額</span><span class="rc-op">＝</span><b class="rc-sum"></b><span class="rc-u">元</span></div>' +
+        '<div class="small rc-warn" style="color:var(--bad);display:none"></div>' +
         '<div class="small muted rc-hint"></div>' +
       '</div>' +
       '<label class="check"><input type="checkbox" name="sendMail" checked><span>寄送「取消報名退款通知」給學員（附上這份退款明細，0 元的項目不列）</span></label>' +
@@ -858,6 +859,11 @@ App.page('students', function (root, params) {
       var b = Number(paidIn.value) || 0, cut = items().reduce(function (a, it) { return a + (Number(it.amount) || 0); }, 0), left = b - cut;
       $('.rc-sum', body).textContent = money(left);
       $('.rc-total', body).classList.toggle('bad', left < 0);
+      // 「無法退回金額（依規定）」會算進收入：和退款規定算出的不同時提醒（常見是把郵局手續費填在這一行）
+      var keep = Number($('.rc-n', ruleRow).value) || 0, should = ruleCut(b), warn = $('.rc-warn', body);
+      var off = keep > 0 && (pct === null || keep !== should);
+      warn.style.display = off ? '' : 'none';
+      warn.textContent = off ? '「無法退回金額（依規定）」' + money(keep) + ' 元會算進營隊收入' + (pct === null ? '' : '，但依退款規定應該是 ' + money(should) + ' 元') + '。郵局手續費請填在「郵匯費（手續費）」那一行，才不會算成收入。' : '';
       return left;
     }
     paidIn.addEventListener('input', function () { $('.rc-n', ruleRow).value = ruleCut(Number(paidIn.value) || 0); sum(); });
