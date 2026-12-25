@@ -492,6 +492,7 @@
   .squad-list { display: flex; flex-direction: column; max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
   .squad-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   .squad-row:last-child { border-bottom: 0; }
+  table.list tr.squad-head-row td { background: var(--surface-2); color: var(--text-2); font-size: 13px; font-weight: 600; padding: 8px 12px; cursor: default; }
   .squad-import { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
   .squad-import[open] { gap: 8px; }
   .squad-import summary { cursor: pointer; font-size: 14px; font-weight: 600; }
@@ -811,6 +812,8 @@ a.tile { text-decoration: none; color: inherit; display: block; }
   table.list.cards td { display: none; border: 0; padding: 0; background: none !important; }
   table.list.cards td.cell-check { display: block; grid-area: chk; padding-top: 2px; }
   table.list.cards td.cell-name { display: block; grid-area: name; min-width: 0; }
+  table.list.cards tbody tr.squad-head-row { display: block; padding: 0; border: 0; }
+  table.list.cards tr.squad-head-row td { display: block; background: var(--surface-2) !important; padding: 6px 10px; border-radius: 8px; margin-top: 8px; }
   table.list.cards td.cell-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-area: status; white-space: normal; }
   table.list.cards td.cell-status .deadline-note { margin-top: 0 !important; }
   table.list.cards td.cell-act { display: block; grid-area: act; }
