@@ -1067,7 +1067,7 @@ function chipEditor(ta) {
   });
   render(ta.value);
 
-  return {
+  var api = {
     el: ed, source: ta, isChipEditor: true,
     get value() { return serialize(ed); },
     set value(v) { render(String(v === undefined || v === null ? '' : v)); sync(); },
@@ -1079,6 +1079,8 @@ function chipEditor(ta) {
     focus: function () { var s = saved; ed.focus(); if (s) setCaret(s[0], s[1]); },
     dispatchEvent: function (e) { sync(); return ed.dispatchEvent(e); }
   };
+  ta._chipEd = api;   // 讓同一個表單的其他工具（例如從範本挑選）找得到這個編輯器
+  return api;
 }
 
 /** 單獨的「插入變數」選單（例如主旨欄） */
@@ -1490,6 +1492,133 @@ function presetChips(target, items, joiner) {
     box.appendChild(c);
   });
   return box;
+}
+
+/* ---------- 特殊訊息範本 ----------
+ * 寄送特殊訊息（單人、批次、群發）時「從範本挑選」帶入主旨與內容。
+ * src = { groups: [{ label, items: [{name, subject, body}] }], onSave: function (t) → Promise（存成範本；沒有就不顯示按鈕）, saveLabel } */
+function msgTplPicker(src, subj, bodyEd) {
+  var box = el('<div class="msgtpl"><div class="msgtpl-bar"><select class="input sm msgtpl-sel" aria-label="從範本挑選"></select>' +
+    '<button type="button" class="btn sm ghost msgtpl-save hidden">存成範本…</button></div>' +
+    '<div class="msgtpl-ask hidden"><span class="small">會取代目前寫的主旨與內容。</span><button type="button" class="btn sm primary" data-a="ok">取代</button><button type="button" class="btn sm ghost" data-a="no">保留目前內容</button></div>' +
+    '<div class="msgtpl-new hidden"><input class="input sm" maxlength="40" placeholder="範本名稱，例如：報到前提醒"><button type="button" class="btn sm primary" data-a="save">儲存</button><button type="button" class="btn sm ghost" data-a="cancel">取消</button><span class="small msgtpl-msg" role="status"></span></div>' +
+    '<span class="small muted msgtpl-done" role="status"></span></div>');
+  var sel = $('.msgtpl-sel', box), ask = $('.msgtpl-ask', box), nw = $('.msgtpl-new', box), done = $('.msgtpl-done', box);
+  var all = [], pending = null;
+  function fill() {
+    all = [];
+    sel.innerHTML = '';
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '從範本挑選…'; sel.appendChild(o0);
+    (src.groups || []).forEach(function (g) {
+      if (!g.items || !g.items.length) return;
+      var og = document.createElement('optgroup'); og.label = g.label;
+      g.items.forEach(function (t) {
+        var o = document.createElement('option'); o.value = String(all.length); o.textContent = t.name; og.appendChild(o);
+        all.push(t);
+      });
+      sel.appendChild(og);
+    });
+    if (!all.length) { o0.textContent = '（還沒有範本）'; sel.disabled = true; } else sel.disabled = false;
+  }
+  function apply(t) {
+    subj.value = t.subject;
+    subj.dispatchEvent(new Event('input', { bubbles: true }));
+    bodyEd.value = t.body;
+    bodyEd.dispatchEvent(new Event('input', { bubbles: true }));
+    done.textContent = '已帶入「' + t.name + '」，可以再修改。';
+  }
+  sel.addEventListener('change', function () {
+    var t = all[+sel.value]; sel.value = '';
+    if (!t) return;
+    var cs = subj.value.trim(), cb = String(bodyEd.value || '').trim();
+    if ((cs || cb) && !(cs === t.subject.trim() && cb === t.body.trim())) { pending = t; ask.classList.remove('hidden'); done.textContent = ''; return; }
+    apply(t);
+  });
+  $('[data-a=ok]', ask).addEventListener('click', function () { ask.classList.add('hidden'); if (pending) apply(pending); pending = null; });
+  $('[data-a=no]', ask).addEventListener('click', function () { ask.classList.add('hidden'); pending = null; });
+  if (src.onSave) {
+    var sb = $('.msgtpl-save', box), name = $('input', nw), msg = $('.msgtpl-msg', nw);
+    sb.textContent = src.saveLabel || '存成範本…';
+    sb.classList.remove('hidden');
+    sb.addEventListener('click', function () {
+      msg.textContent = '';
+      if (!name.value.trim()) name.value = subj.value.replace(/【[^】]*】/g, '').trim().slice(0, 40);
+      nw.classList.remove('hidden'); name.focus();
+    });
+    $('[data-a=cancel]', nw).addEventListener('click', function () { nw.classList.add('hidden'); });
+    name.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('[data-a=save]', nw).click(); } });
+    $('[data-a=save]', nw).addEventListener('click', function () {
+      var t = { name: name.value.trim(), subject: subj.value.trim(), body: String(bodyEd.value || '').replace(/\s+$/, '') };
+      if (!t.subject || !t.body.trim()) { msg.style.color = 'var(--bad)'; msg.textContent = '主旨與內容都要先寫好'; return; }
+      if (!t.name) { msg.style.color = 'var(--bad)'; msg.textContent = '請填範本名稱'; return; }
+      var b = this; b.disabled = true; msg.style.color = ''; msg.textContent = '儲存中…';
+      Promise.resolve(src.onSave(t)).then(function () {
+        nw.classList.add('hidden'); fill();
+        done.textContent = '已存成範本「' + t.name + '」';
+      }).catch(function (e) { msg.style.color = 'var(--bad)'; msg.textContent = e.message; }).then(function () { b.disabled = false; });
+    });
+  }
+  fill();
+  return box;
+}
+
+/** 特殊訊息範本清單的編輯（系統管理、本專案信件範本共用）：o.list、o.onSave(newList) → Promise(儲存後的清單)、o.readOnly、o.empty */
+function msgTplList(box, o) {
+  var list = (o.list || []).slice();
+  function edit(i) {
+    var t = i >= 0 ? list[i] : { name: '', subject: '', body: '' };
+    formDialog({
+      title: i >= 0 ? '編輯特殊訊息範本' : '新增特殊訊息範本', wide: true, okLabel: '儲存',
+      fields: [
+        { name: 'name', label: '範本名稱（挑選時看到的名字）', required: true, value: t.name, placeholder: '例如：報到前提醒' },
+        { name: 'subject', label: '主旨', required: true, value: t.subject, placeholder: '例如：【{{營隊名稱}}】報到前提醒' },
+        { name: 'body', label: '內容', type: 'textarea', required: true, format: true, value: t.body, hint: '可用粗體、顏色、連結、按鈕與 {{姓名}} 等變數；寄出時每位學員代入自己的資料' }
+      ],
+      check: function (v) {
+        var dup = list.some(function (x, j) { return j !== i && x.name === v.name.trim(); });
+        return dup ? { name: 'name', msg: '已經有同名的範本' } : null;
+      },
+      submit: function (v) {
+        var next = list.slice(), nt = { name: v.name.trim(), subject: v.subject.trim(), body: v.body };
+        if (i >= 0) next[i] = nt; else next.push(nt);
+        return o.onSave(next).then(function (r) { list = (r || next).slice(); return true; });
+      }
+    }).then(function (v) { if (v) { draw(); toast('範本已儲存'); } });
+  }
+  function draw() {
+    box.innerHTML = '';
+    if (!list.length) box.appendChild(el('<div class="small muted" style="padding:6px 0"></div>')).textContent = o.empty || '還沒有範本。';
+    list.forEach(function (t, i) {
+      var r = el('<div class="tpl-row"><div class="grow"><div class="tpl-name"></div><div class="small muted tpl-subj"></div></div></div>');
+      $('.tpl-name', r).textContent = t.name;
+      $('.tpl-subj', r).textContent = t.subject;
+      var eb = el('<button class="btn sm" type="button"></button>'); eb.textContent = o.readOnly ? '查看' : '編輯';
+      eb.addEventListener('click', function () {
+        if (!o.readOnly) { edit(i); return; }
+        modal({ title: t.name, body: el('<div class="mail-preview" style="padding:12px"></div>'), buttons: [{ label: '關閉', value: null }], guard: false,
+          onOpen: function (ov) { var pv = $('.mail-preview', ov); pv.innerHTML = '<div class="small muted"></div><div></div>'; pv.firstChild.textContent = '主旨：' + t.subject; pv.lastChild.innerHTML = markupToHtml(t.body, {}); } });
+      });
+      r.appendChild(eb);
+      if (!o.readOnly) {
+        var db = el('<button class="btn sm ghost" type="button">刪除</button>');
+        db.addEventListener('click', function () {
+          confirmDialog({ title: '刪除範本「' + t.name + '」', lines: ['之後寄送特殊訊息時不會再出現在範本清單'], okLabel: '刪除', danger: true }).then(function (ok) {
+            if (!ok) return;
+            var next = list.filter(function (x, j) { return j !== i; });
+            withBusy(o.onSave(next)).then(function (rr) { list = (rr || next).slice(); draw(); toast('已刪除範本'); }).catch(function (e) { toast(e.message, true); });
+          });
+        });
+        r.appendChild(db);
+      }
+      box.appendChild(r);
+    });
+    if (!o.readOnly) {
+      var add = el('<div style="margin-top:8px"><button class="btn sm" type="button">新增範本</button></div>');
+      $('button', add).addEventListener('click', function () { edit(-1); });
+      box.appendChild(add);
+    }
+  }
+  draw();
 }
 
 /** 對外通知的確認視窗：收件人、改寄說明、主旨、信件預覽、剩餘額度 */

@@ -382,6 +382,18 @@ App.page('admin', function (root, params) {
     });
   }
 
+  /** 系統共用的特殊訊息範本：寄送特殊訊息時「從範本挑選」 */
+  function renderMsgTemplates(body) {
+    var card = el('<div class="card card-pad" style="margin-top:16px"><h3 style="margin:0">特殊訊息範本（系統共用）</h3>' +
+      '<div class="small muted">管理者寄送特殊訊息、批次寄信、群發特殊訊息時，可以「從範本挑選」帶入主旨與內容，所有專案都看得到。各專案也可以在「報名與學員管理 → 信件範本」存自己的。</div>' +
+      '<div class="msgtpl-list" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div></div>');
+    msgTplList($('.msgtpl-list', card), {
+      list: D.msgTemplates || [],
+      onSave: function (next) { return api('saveMsgTemplates', next).then(function (r) { D.msgTemplates = r; return r; }); }
+    });
+    body.appendChild(card);
+  }
+
   function renderPresets(body) {
     var defs = D.presetDefs || [];
     var card = el('<div class="card" style="margin-top:16px"><div class="toolbar"><div class="grow"><h3 style="margin:0">常用清單</h3><div class="small muted">管理者執行匯款異常、取消報名等操作時，點一下就能填入，不用每次打字。每行一項。</div></div>' +
@@ -432,6 +444,7 @@ App.page('admin', function (root, params) {
     });
     body.appendChild(card);
     renderFooter(body);
+    renderMsgTemplates(body);
     renderPresets(body);
   }
 

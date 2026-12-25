@@ -761,7 +761,7 @@ App.page('students', function (root, params) {
     }, false, 'yes');
     add('團報同伴填表提醒', !!s.groupIncomplete && D.activeStatuses.indexOf(s.status) >= 0 && s.status !== '申請取消', function () { run(s, 'groupRemind', {}); }, false, 'yes');
     add('寄送特殊訊息…', !!s.email, function () {
-      ask('寄送特殊訊息', [{ name: 'subject', label: '主旨', required: true }, { name: 'body', label: '內容', type: 'textarea', required: true, format: true, presets: P('message'), presetJoin: '\n', hint: '可用粗體、顏色、連結、按鈕與 {{姓名}} 等變數；下一步會看到預覽' }], function (v) { run(s, 'custom', v); });
+      ask('寄送特殊訊息', [{ name: 'subject', label: '主旨', required: true }, { name: 'body', label: '內容', type: 'textarea', required: true, format: true, presets: P('message'), presetJoin: '\n', hint: '可用粗體、顏色、連結、按鈕與 {{姓名}} 等變數；下一步會看到預覽' }], function (v) { run(s, 'custom', v); }, false, { onOpen: msgTplOnOpen });
     }, false, 'yes');
     items.push({ sep: true }, { header: '報名狀態' });
     add('確認繳款…', has(s, ACTIVE_NOT_DONE), function () { confirmPaidQuick(s); }, false, 'yes');
@@ -814,6 +814,23 @@ App.page('students', function (root, params) {
   }
 
   function P(key) { return D.presets && D.presets[key] || []; }
+  /** 特殊訊息「從範本挑選」：本專案的範本在前、系統共用在後；可以把正在寫的存成本專案範本 */
+  function msgTplSrc() {
+    var m = D.msgTemplates || (D.msgTemplates = {});
+    return {
+      groups: [{ label: '本專案', items: m.project || [] }, { label: '系統共用', items: m.system || [] }],
+      saveLabel: '存成本專案範本…',
+      onSave: D.readOnly ? null : function (t) {
+        var list = (m.project || []).filter(function (x) { return x.name !== t.name; }).concat([t]);
+        return api('saveProjectMsgTemplates', prefix, list).then(function (r) { m.project = r; });
+      }
+    };
+  }
+  function msgTplOnOpen(ov) {
+    var f = $('form', ov);
+    if (!f || !f.elements.subject || !f.elements.body) return;
+    f.insertBefore(msgTplPicker(msgTplSrc(), f.elements.subject, f.elements.body._chipEd || f.elements.body), f.firstChild);
+  }
 
   /** 依退款規定，今天取消可退幾 %；沒設定時間段時回傳 null（與後端 refundPct_ 相同） */
   function refundPctToday() {
@@ -1883,7 +1900,14 @@ App.page('students', function (root, params) {
       var d = drawer({ title: '信件範本', sub: esc(D.project.prefix + '　·　' + D.project.name), guard: false });
       d.body.innerHTML =
         '<div class="drawer-section"><h3>通知範本</h3><p class="hint" style="margin-top:0">預設使用系統範本（總管在系統管理維護）。可以直接把飯店、總召、集合地點等資訊打進信裡；修改只影響這個專案，隨時可恢復系統預設。</p>' +
-        '<div class="tpl-list"></div></div>';
+        '<div class="tpl-list"></div></div>' +
+        '<div class="drawer-section"><h3>特殊訊息範本</h3><p class="hint" style="margin-top:0">寄送特殊訊息、批次寄信、群發特殊訊息時，可以「從範本挑選」帶入主旨與內容。這裡是這個專案自己的範本；系統共用的範本由總管在「系統管理 → 信件範本」維護，挑選時也會列出。</p>' +
+        '<div class="msgtpl-list"></div></div>';
+      var m = D.msgTemplates || (D.msgTemplates = {});
+      msgTplList($('.msgtpl-list', d.body), {
+        list: m.project || [], readOnly: ro, empty: '這個專案還沒有自己的特殊訊息範本。也可以在寄送特殊訊息時按「存成本專案範本」。',
+        onSave: function (next) { return api('saveProjectMsgTemplates', prefix, next).then(function (r) { m.project = r; return r; }); }
+      });
       var list = $('.tpl-list', d.body);
       T.templates.forEach(function (t) {
         var r = el('<div class="tpl-row"><div class="grow"><div class="tpl-name"></div><div class="small muted tpl-subj"></div></div><span class="pill"></span><button class="btn sm" type="button">' + (ro ? '查看' : '編輯') + '</button></div>');
@@ -1980,6 +2004,7 @@ App.page('students', function (root, params) {
       (consentOpen() ? '<label class="check"><input type="checkbox" name="unsigned"><span>只寄給還沒簽同意書的人（含被要求重簽的）</span></label>' : '') +
       '<label class="field"><span>通知類型</span><select class="input" name="code"><option value="PRE_CAMP">營前通知（使用範本）</option><option value="CUSTOM">特殊訊息（自訂主旨與內容）</option></select></label>' +
       '<div class="field" data-for="PRE_CAMP"><span>補充訊息（選填）</span><span class="hint" style="margin:0 0 4px">信件內容用「信件範本 → 營前通知」寫好的範本；這裡寫的會插在範本 {{訊息}} 的位置，不需要就留空。</span><textarea class="input" name="message" placeholder="選填，例如：專車時間已確定…"></textarea></div>' +
+      '<div class="hidden bulk-tpl" data-for="CUSTOM"></div>' +
       '<label class="field hidden" data-for="CUSTOM"><span>主旨</span><input class="input" name="subject"></label>' +
       '<div class="field hidden" data-for="CUSTOM"><span>內容</span><textarea class="input" name="body"></textarea><span class="hint">可用粗體、顏色、連結、按鈕與 {{姓名}} 等變數</span></div>' +
       '</form>');
@@ -1989,6 +2014,7 @@ App.page('students', function (root, params) {
     msgTa.parentNode.appendChild(presetChips(msgEd, P('message'), '\n'));
     bodyTa.parentNode.insertBefore(formatToolbar(bodyEd, { vars: true }), bodyTa);
     bodyEd.el.parentNode.insertBefore(presetChips(bodyEd, P('message'), '\n'), bodyEd.el.nextSibling);
+    $('.bulk-tpl', body).appendChild(msgTplPicker(msgTplSrc(), body.elements.subject, bodyEd));
     // 勾「只寄給還沒簽同意書的人」：特殊訊息還沒寫時帶入提醒簽署的範例
     if (body.elements.unsigned) body.elements.unsigned.addEventListener('change', function () {
       if (!this.checked || body.elements.subject.value.trim() || bodyEd.value.trim()) return;
@@ -2575,7 +2601,7 @@ App.page('students', function (root, params) {
     if (action === 'cancel') fields = [{ name: 'reason', label: '取消原因', type: 'textarea', required: true, presets: P('cancel'), placeholder: '例如：超過匯款期限未繳費' },
       { name: 'sendMail', label: '寄送「取消報名通知」給學員', type: 'checkbox', value: true },
       { name: 'info', type: 'note', html: '取消後釋出名額（自動遞補模式會自動遞補候補）。已繳費或申請取消的學員會略過，請個別用「處理退款並取消報名」計算退款。' }];
-    var more = action === 'setStatus' ? statusMore : {};
+    var more = action === 'setStatus' ? statusMore : action === 'custom' ? { onOpen: msgTplOnOpen } : {};
     var step = fields ? formDialog({ title: BATCH[action].label + '（' + ids.length + ' 位）', fields: fields, danger: action === 'cancel', onOpen: more.onOpen, check: more.check }) : Promise.resolve({});
     step.then(function (extra) {
       if (!extra) return;
