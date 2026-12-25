@@ -2222,12 +2222,14 @@
 <figure><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-img="squad" alt="分小隊對話框" loading="lazy"><figcaption>圖：分小隊</figcaption></figure>
 <p>上方摘要顯示每隊人數與未分隊人數。每位學員一列，顯示姓名、狀態、性別與團報資訊，右邊的選單選小隊。</p>
 <ol class="steps">
-<li>按<span class="sx-btn">自動分配未分隊的人</span>：系統只分配還沒有小隊的人，已經分好的不會動。</li>
-<li>逐一檢查，用每列的選單手動調整。</li>
-<li>想全部重來，按<span class="sx-btn">全部改為未分隊</span>再自動分配。</li>
+<li>按<span class="sx-btn c-primary">自動分隊（程序完成的人）</span>：系統只分「程序完成」的學員，全部重新分配；還沒完成的人會改為未分隊。</li>
+<li>之後有新的人程序完成，按<span class="sx-btn">只補分還沒分隊的</span>：已經分好的不會動，只把新完成的人補進去。</li>
+<li>已經有排好的名單，打開<span class="sx-btn">批次匯入小隊名單</span>，從 Excel／Google 試算表複製「姓名、小隊」兩欄貼上（或選 CSV 檔），按<span class="sx-btn c-primary">套用到下方名單</span>。找不到的人、同名、號碼不對都會列出來。</li>
+<li>逐一檢查，用每列的選單手動調整。勾<span class="sx-btn">只列出程序完成</span>時，還沒完成又沒分隊的人會先藏起來。</li>
+<li>想全部重來，按<span class="sx-btn">全部改為未分隊</span>。</li>
 <li>按<span class="sx-btn c-primary">儲存</span>，出現「已更新 N 人的小隊」。沒按儲存前，改動都不會寫回。</li>
 </ol>
-<div class="why"><p>自動分配會讓各隊人數平均並平衡男女，同一團報的人盡量放在同一隊（那一隊還沒超過平均人數時）。性別取自報名表中題目含「性別」的那一題，沒有這題就只平均人數。</p></div>
+<div class="why"><p>自動分隊依序平衡：<b>性別</b>（每隊男女人數最多差 1）、<b>年級</b>（同年級在各隊盡量平均），最後是各隊人數。同一團報的人在不影響平衡時盡量放在同一隊。性別取自報名表中題目含「性別」的那一題，年級取自題目含「年級」的那一題（高一、國三、11 都看得懂）；沒有這題就跳過那一項。</p><p>批次匯入可以用姓名、身分證字號或 Email 對人；小隊可以寫「3」或「第3隊」。第一行是標題會自動略過。</p></div>
 <p>每位學員的小隊變更會記在學員資料的歷程（例如「小隊：第 1 隊 → 第 3 隊」）。學員名單可以依小隊篩選，匯出 PDF 也可以依小隊排序（見<a href="#export">匯出名單</a>）。</p>
 <div class="warn"><p>要把小隊數改少時，被移除的小隊裡不能還有學員，請先把他們改到其他小隊。</p></div>
 
