@@ -62,6 +62,10 @@
       <button class="chip chip-drop hidden" type="button" id="st-transport-filter" aria-haspopup="menu" aria-expanded="false"></button>
       <button class="btn sm ghost" type="button" id="st-saved" aria-haspopup="menu">常用篩選</button>
       <span class="spacer"></span>
+      <div class="seg seg-sm hidden" id="st-order" role="radiogroup" aria-label="排序">
+        <label><input type="radio" name="order" value=""><span>預設排序</span></label>
+        <label><input type="radio" name="order" value="squad"><span>依小隊</span></label>
+      </div>
       <div class="seg seg-sm" id="st-density" role="radiogroup" aria-label="列表檢視">
         <label><input type="radio" name="density" value=""><span>預設</span></label>
         <label><input type="radio" name="density" value="dense"><span>窄</span></label>
@@ -85,6 +89,8 @@ App.page('students', function (root, params) {
   var D = null;               // 伺服器回傳的專案資料
   var fset = {};              // 狀態類篩選（可複選，彼此是「或」）；空的代表全部
   var search = '';
+  var listOrder = '';         // 名單排序：'' 預設、'squad' 依小隊（未分隊的隱藏）
+  try { listOrder = localStorage.getItem('st_order') || ''; } catch (e) {}
   var squadSet = {};          // 小隊（可複選）：'0' 未分隊、'1'… 第幾隊；空的代表全部
   var selected = {};          // 勾選的學員 {學員ID: true}（批次操作）
   var shownList = [];         // 目前篩選後顯示的學員
@@ -234,6 +240,13 @@ App.page('students', function (root, params) {
     });
   }
 
+  /** 依小隊排序：未分隊的自動隱藏；小隊由小到大，隊內依姓名筆畫 */
+  function squadSorted(list) {
+    return list.filter(function (s) { return s.squad !== '' && s.squad !== undefined; }).sort(function (a, b) {
+      return Number(a.squad) - Number(b.squad) || STROKE(a.name, b.name);
+    });
+  }
+
   /** 報到（checkin.html）：有效錄取但還沒正式報到的人 */
   function noCheckin(s) { return D.activeStatuses.indexOf(s.status) >= 0 && s.status !== '申請取消' && !(s.checkin && s.checkin.real); }
   function checkinPeriod() {
@@ -346,6 +359,7 @@ App.page('students', function (root, params) {
     if (!csOn) consentSet = {};
     $('#st-consent-filter', root).classList.toggle('hidden', !csOn);
     $('#st-squad-filter', root).classList.toggle('hidden', !(p.squads > 0));
+    $('#st-order', root).classList.toggle('hidden', !(p.squads > 0));
     // 交通方式：有開交通方式調查、或已經有人填過時才出現
     var tsOn = (p.forms || []).some(function (x) { return x.kind === 'transport' && x.open; }) || D.students.some(lastTransport);
     if (!tsOn) transportSet = {};
@@ -590,9 +604,11 @@ App.page('students', function (root, params) {
       Object.keys(first).sort(function (a, b) { return first[a] < first[b] ? -1 : first[a] > first[b] ? 1 : a < b ? -1 : 1; })
         .forEach(function (g, i) { groupNo[g] = i + 1; });
     })();
-    var list = sorted(D.students).filter(matches);
+    var bySquad = listOrder === 'squad' && sq;
+    var list = (bySquad ? squadSorted(D.students) : sorted(D.students)).filter(matches);
     shownList = list;
-    $('#st-count', root).textContent = '顯示 ' + list.length + ' / ' + D.students.length + ' 位';
+    var hiddenUn = bySquad ? D.students.filter(function (x) { return (x.squad === '' || x.squad === undefined) && matches(x); }).length : 0;
+    $('#st-count', root).textContent = '顯示 ' + list.length + ' / ' + D.students.length + ' 位' + (hiddenUn ? '（依小隊，已隱藏未分隊 ' + hiddenUn + ' 位）' : '');
     var allBox = $('#st-all', root);
     allBox.disabled = RO() || !list.length;
     allBox.checked = list.length > 0 && list.every(function (x) { return selected[x.id]; });
@@ -608,8 +624,19 @@ App.page('students', function (root, params) {
       body.innerHTML = '<tr><td colspan="' + (cols.length + 4 + (sq ? 1 : 0)) + '"><div class="empty">' + (D.students.length ? '沒有符合條件的學員' : '還沒有報名資料') + '</div></td></tr>';
       return;
     }
-    var prevGroup = null, prevColor = -1, groupSeq = 0;
+    var prevGroup = null, prevColor = -1, groupSeq = 0, prevSquad = null;
     list.forEach(function (s) {
+      if (bySquad && s.squad !== prevSquad) {
+        prevSquad = s.squad;
+        var mates = list.filter(function (x) { return x.squad === s.squad; });
+        var boys = mates.filter(function (x) { return genderOf(x) === '男'; }).length, girls = mates.filter(function (x) { return genderOf(x) === '女'; }).length;
+        var hr = document.createElement('tr');
+        hr.className = 'squad-head-row';
+        hr.innerHTML = '<td colspan="' + (cols.length + 4 + (sq ? 1 : 0)) + '"></td>';
+        hr.firstChild.textContent = '第 ' + s.squad + ' 隊　' + mates.length + ' 人' + (boys || girls ? '（男 ' + boys + '・女 ' + girls + '）' : '');
+        body.appendChild(hr);
+        prevGroup = null;
+      }
       var grouped = s.groupId && tier(s) < 4;
       var tr = document.createElement('tr');
       if (tier(s) >= 4) tr.className = 'faded';
@@ -2815,6 +2842,13 @@ App.page('students', function (root, params) {
     this.setAttribute('aria-expanded', open ? 'true' : 'false');
     this.textContent = open ? '收起報名趨勢圖' : '報名趨勢圖';
     if (open && D) renderTrend();
+  });
+  // 排序：預設／依小隊（記在這台電腦的瀏覽器）
+  $$('#st-order input', root).forEach(function (i) { i.checked = i.value === listOrder; });
+  $('#st-order', root).addEventListener('change', function (e) {
+    listOrder = e.target.value;
+    try { localStorage.setItem('st_order', listOrder); } catch (er) {}
+    if (D) renderTable();
   });
   // 列表檢視：預設／窄（記在這台電腦的瀏覽器）
   var density = '';
