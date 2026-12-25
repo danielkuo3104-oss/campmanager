@@ -492,6 +492,10 @@
   .squad-list { display: flex; flex-direction: column; max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
   .squad-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   .squad-row:last-child { border-bottom: 0; }
+  .squad-import { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .squad-import[open] { gap: 8px; }
+  .squad-import summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+  .squad-import textarea { font-family: inherit; min-height: 96px; }
   .squad-row select { width: 120px; flex: none; }
 
   /* ---------- 匯出：功能欄 ---------- */

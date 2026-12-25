@@ -2146,6 +2146,108 @@ App.page('students', function (root, params) {
     var v = q ? String(s.data[q] || '') : '';
     return /女/.test(v) ? '女' : /男/.test(v) ? '男' : '';
   }
+  /** 年級：報名表中題目含「年級」的那一題（例如 高一、國三） */
+  function gradeOf(s) {
+    var q = (D.project.questions || []).filter(function (t) { return /年級/.test(t); })[0];
+    return q ? String(s.data[q] || '').trim() : '';
+  }
+  /** 年級排序：小 → 國 → 高 → 大，再依一二三或數字 */
+  function gradeRank(g) {
+    var m = g.match(/\d+/), cn = '一二三四五六'.indexOf((g.match(/[一二三四五六]/) || [''])[0]);
+    var lv = /大/.test(g) ? 3 : /高/.test(g) ? 2 : /國|初/.test(g) ? 1 : /小/.test(g) ? 0 : -1;
+    if (lv < 0 && m) { var y = Number(m[0]); return y <= 6 ? y : y <= 9 ? 100 + y - 6 : y <= 12 ? 200 + y - 9 : 300 + y; }   // 只寫數字：1–12 年級
+    return (lv < 0 ? 1 : lv) * 100 + (m ? Number(m[0]) : cn >= 0 ? cn + 1 : 50);
+  }
+  function gradeKeys(arr) {
+    var k = {}; arr.forEach(function (s) { var g = gradeOf(s); if (g) k[g] = 1; });
+    return Object.keys(k).sort(function (a, b) { return gradeRank(a) - gradeRank(b) || a.localeCompare(b); });
+  }
+  /**
+   * 自動分隊：people 裡已經有小隊的不動，其餘的分進 1..n 隊（直接改 cur）。
+   * 先平衡性別，其次年級，再平均人數；每隊不超過平均人數（無條件進位）。
+   * 同團報的人：那一隊的同性別、同年級人數都不比最佳的隊多 1 以上時才放一起。
+   */
+  function autoSquads(people, cur, n) {
+    var size = [], sex = [], grade = [], cap = Math.ceil(people.length / n);
+    for (var i = 0; i <= n; i++) { size.push(0); sex.push({}); grade.push({}); }
+    function add(k, s) { size[k]++; sex[k][genderOf(s)] = (sex[k][genderOf(s)] || 0) + 1; grade[k][gradeOf(s)] = (grade[k][gradeOf(s)] || 0) + 1; }
+    var groupSquad = {};
+    people.forEach(function (s) { var k = Number(cur[s.id]); if (k) { add(k, s); if (s.groupId) groupSquad[s.groupId] = k; } });
+    var todo = people.filter(function (s) { return !cur[s.id]; });
+    // 人數多的性別先分；同性別內依年級排，輪流放就會把年級打散
+    var gCnt = {}; todo.forEach(function (s) { gCnt[genderOf(s)] = (gCnt[genderOf(s)] || 0) + 1; });
+    todo.sort(function (a, b) {
+      var ga = genderOf(a), gb = genderOf(b);
+      return (ga === '' ? 1 : 0) - (gb === '' ? 1 : 0) || (gCnt[gb] - gCnt[ga]) || ga.localeCompare(gb) ||
+        gradeRank(gradeOf(a)) - gradeRank(gradeOf(b)) || gradeOf(a).localeCompare(gradeOf(b)) || STROKE(a.name, b.name);
+    });
+    todo.forEach(function (s) {
+      var g = genderOf(s), gr = gradeOf(s), best = 0;
+      var sx = function (k) { return sex[k][g] || 0; }, gd = function (k) { return grade[k][gr] || 0; };
+      for (var k = 1; k <= n; k++) {
+        if (size[k] >= cap) continue;
+        if (!best || sx(k) < sx(best) || (sx(k) === sx(best) && (gd(k) < gd(best) || (gd(k) === gd(best) && size[k] < size[best])))) best = k;
+      }
+      if (!best) best = 1;
+      var pref = s.groupId ? groupSquad[s.groupId] : 0;
+      if (pref && pref !== best && size[pref] < cap && sx(pref) <= sx(best) + 1 && gd(pref) <= gd(best) + 1) best = pref;
+      cur[s.id] = String(best); add(best, s);
+      if (s.groupId && !groupSquad[s.groupId]) groupSquad[s.groupId] = best;
+    });
+    // 再微調年級：兩隊之間交換同性別、不同年級的人（團報的不動），讓年級更平均；性別與人數不變
+    var free = todo.filter(function (s) { return !s.groupId; });
+    for (var round = 0, moved = true; moved && round < 50; round++) {
+      moved = false;
+      for (var x = 0; x < free.length; x++) for (var y = x + 1; y < free.length; y++) {
+        var p1 = free[x], p2 = free[y], k1 = Number(cur[p1.id]), k2 = Number(cur[p2.id]), g1 = gradeOf(p1), g2 = gradeOf(p2);
+        if (k1 === k2 || g1 === g2 || genderOf(p1) !== genderOf(p2)) continue;
+        // 交換後 k1 少一個 g1 多一個 g2，k2 相反；平方和變小才換
+        var c11 = grade[k1][g1] || 0, c12 = grade[k1][g2] || 0, c21 = grade[k2][g1] || 0, c22 = grade[k2][g2] || 0;
+        var gain = (c11 - c21) + (c22 - c12) - 2;   // > 0 表示各年級人數的平方和會變小（比較平均）
+        if (gain > 0) {
+          grade[k1][g1]--; grade[k1][g2] = c12 + 1; grade[k2][g2]--; grade[k2][g1] = c21 + 1;
+          cur[p1.id] = String(k2); cur[p2.id] = String(k1); moved = true;
+        }
+      }
+    }
+  }
+  /**
+   * 解析批次匯入的小隊名單：每行「姓名（或身分證、Email）＋小隊號碼」。
+   * 回傳 { assign: {學員ID: '小隊號碼'}, problems: [說明文字] }；不會改到名單本身。
+   */
+  function importSquads(text, list, n) {
+    var qs = D.project.questions || [];
+    var idQ = qs.filter(function (t) { return /身分證|居留證|護照/.test(t); })[0];
+    var norm = function (v) { return String(v || '').replace(/\s+/g, '').toLowerCase(); };
+    var byKey = {};
+    function put(k, s) { k = norm(k); if (!k) return; (byKey[k] = byKey[k] || []).indexOf(s) < 0 && byKey[k].push(s); }
+    list.forEach(function (s) { put(s.name, s); put(s.email, s); if (idQ) put(s.data[idQ], s); });
+    var assign = {}, notFound = [], dup = [], bad = [], notDone = [], twice = [];
+    String(text || '').split(/\r?\n/).forEach(function (line, i) {
+      var cells = line.split(/\t|,|，|、/).map(function (c) { return c.replace(/^"|"$/g, '').trim(); }).filter(Boolean);
+      if (cells.length === 1) cells = cells[0].split(/\s+/);
+      if (!cells.length) return;
+      var who = cells[0], squadCell = '';
+      for (var c = cells.length - 1; c >= 1; c--) if (/\d/.test(cells[c])) { squadCell = cells[c]; break; }
+      var num = squadCell ? Number((squadCell.match(/\d+/) || [''])[0]) : NaN;
+      var hit = byKey[norm(who)];
+      if (!squadCell) { if (hit) bad.push(who); return; }   // 沒有號碼：標題列略過；找得到人就列為格式不對
+      if (!hit) { if (i > 0 || /\d/.test(who) || !/姓名|學員|名字/.test(who)) notFound.push(who); return; }
+      if (hit.length > 1) { dup.push(who); return; }
+      if (!(num >= 1 && num <= n)) { bad.push(who + '（' + squadCell + '）'); return; }
+      var s = hit[0];
+      if (assign[s.id] && assign[s.id] !== String(num)) twice.push(s.name);
+      assign[s.id] = String(num);
+      if (s.status !== '程序完成' && notDone.indexOf(s.name) < 0) notDone.push(s.name);
+    });
+    var problems = [];
+    if (notFound.length) problems.push('找不到 ' + notFound.length + ' 人：' + notFound.join('、'));
+    if (dup.length) problems.push('同名不只一位，請改用身分證字號或 Email：' + dup.join('、'));
+    if (bad.length) problems.push('小隊號碼不正確（要是 1 到 ' + n + '）：' + bad.join('、'));
+    if (twice.length) problems.push('名單裡出現兩次、以最後一次為準：' + twice.join('、'));
+    if (notDone.length) problems.push('提醒：還沒程序完成，但已照名單分隊：' + notDone.join('、'));
+    return { assign: assign, problems: problems };
+  }
   function openSquads() {
     var n = D.project.squads || 0;
     if (!(n > 0)) {
@@ -2160,51 +2262,82 @@ App.page('students', function (root, params) {
     var list = D.students.filter(function (s) { return tierOk(s); }).sort(function (a, b) {
       return (a.squad === '' ? 99 : a.squad) - (b.squad === '' ? 99 : b.squad) || STROKE(a.name, b.name);
     });
+    var done = function (s) { return s.status === '程序完成'; };
+    var nDone = list.filter(done).length, hasSex = list.some(genderOf), hasGrade = list.some(gradeOf);
     var cur = {};
     list.forEach(function (s) { cur[s.id] = s.squad === '' ? '' : String(s.squad); });
     var opts = '<option value="">未分隊</option>';
     for (var q = 1; q <= n; q++) opts += '<option value="' + q + '">第 ' + q + ' 隊</option>';
+    var balance = [hasSex ? '男女' : '', hasGrade ? '年級' : '', '人數'].filter(Boolean).join('、');
     var body = el('<div class="squad-dlg"><div class="squad-sum"></div>' +
-      '<div class="row wrap" style="gap:8px"><button class="btn sm" type="button" data-a="auto">自動分配未分隊的人</button><button class="btn sm ghost" type="button" data-a="clear">全部改為未分隊</button>' +
-      '<span class="small muted">自動分配會平均人數' + (list.some(genderOf) ? '並平衡男女' : '') + '，同團報的人盡量同隊</span></div>' +
+      (RO() ? '' : '<div class="row wrap" style="gap:8px"><button class="btn sm primary" type="button" data-a="redo">自動分隊（程序完成的人）</button><button class="btn sm" type="button" data-a="auto">只補分還沒分隊的</button><button class="btn sm ghost" type="button" data-a="clear">全部改為未分隊</button></div>' +
+      '<div class="small muted">自動分隊只分「程序完成」的人，還沒完成的會改為未分隊；依序平衡' + balance + '，同團報的人在不影響平衡時盡量同隊。按儲存前都可以手動調整。</div>') +
+      '<label class="check"><input type="checkbox" name="onlyDone" checked><span>只列出程序完成（' + nDone + ' 人）與已分隊的人</span></label>' +
       '<div class="squad-list">' + list.map(function (s) {
-        return '<div class="squad-row" data-id="' + esc(s.id) + '"><div class="grow"><b>' + esc(s.name) + '</b> <span class="small muted">' + esc(s.status) + (genderOf(s) ? '・' + genderOf(s) : '') + (s.groupId ? '・團報' : '') + '</span></div>' +
+        var tag = [esc(s.status), genderOf(s), esc(gradeOf(s)), s.groupId ? '團報' : ''].filter(Boolean).join('・');
+        return '<div class="squad-row' + (done(s) ? '' : ' not-done') + '" data-id="' + esc(s.id) + '"><div class="grow"><b>' + esc(s.name) + '</b> <span class="small muted">' + tag + '</span></div>' +
           '<select class="input"' + (RO() ? ' disabled' : '') + '>' + opts + '</select></div>';
       }).join('') + '</div></div>');
     function sync() {
-      $$('.squad-row', body).forEach(function (r) { $('select', r).value = cur[r.getAttribute('data-id')]; });
-      var cnt = [];
-      for (var i = 1; i <= n; i++) cnt.push('第 ' + i + ' 隊 ' + list.filter(function (s) { return cur[s.id] === String(i); }).length + ' 人');
-      var un = list.filter(function (s) { return cur[s.id] === ''; }).length;
-      $('.squad-sum', body).textContent = cnt.join('　') + (un ? '　未分隊 ' + un + ' 人' : '');
-    }
-    body.addEventListener('change', function (e) { var r = e.target.closest('.squad-row'); if (r) { cur[r.getAttribute('data-id')] = e.target.value; sync(); } });
-    $('[data-a=clear]', body).addEventListener('click', function () { list.forEach(function (s) { cur[s.id] = ''; }); sync(); });
-    $('[data-a=auto]', body).addEventListener('click', function () {
-      var size = [], sex = [];
-      for (var i = 0; i <= n; i++) { size.push(0); sex.push({ '男': 0, '女': 0, '': 0 }); }
-      list.forEach(function (s) { var sqn = Number(cur[s.id]); if (sqn) { size[sqn]++; sex[sqn][genderOf(s)]++; } });
-      var todo = list.filter(function (s) { return cur[s.id] === ''; });
-      // 團報的人先排在一起，再依性別、筆畫
-      var groupSquad = {};
-      list.forEach(function (s) { if (s.groupId && cur[s.id]) groupSquad[s.groupId] = cur[s.id]; });
-      todo.sort(function (a, b) { return (a.groupId ? 0 : 1) - (b.groupId ? 0 : 1) || String(a.groupId).localeCompare(String(b.groupId)) || genderOf(a).localeCompare(genderOf(b)) || STROKE(a.name, b.name); });
-      var cap = Math.ceil(list.length / n);
-      todo.forEach(function (s) {
-        var g = genderOf(s), best = 0;
-        var pref = s.groupId && groupSquad[s.groupId] ? Number(groupSquad[s.groupId]) : 0;
-        if (pref && size[pref] < cap) best = pref;
-        if (!best) {
-          for (var k = 1; k <= n; k++) {
-            if (!best || sex[k][g] < sex[best][g] || (sex[k][g] === sex[best][g] && size[k] < size[best])) best = k;
-          }
-        }
-        cur[s.id] = String(best); size[best]++; sex[best][g]++;
-        if (s.groupId && !groupSquad[s.groupId]) groupSquad[s.groupId] = String(best);
+      var only = $('input[name=onlyDone]', body).checked;
+      $$('.squad-row', body).forEach(function (r) {
+        var id = r.getAttribute('data-id');
+        $('select', r).value = cur[id];
+        r.classList.toggle('hidden', only && r.classList.contains('not-done') && cur[id] === '');
       });
-      sync();
+      var lines = [];
+      for (var i = 1; i <= n; i++) {
+        var m = list.filter(function (s) { return cur[s.id] === String(i); }), parts = [];
+        if (hasSex) parts.push(['男', '女'].map(function (g) { return g + ' ' + m.filter(function (s) { return genderOf(s) === g; }).length; }).join('・'));
+        if (hasGrade) parts.push(gradeKeys(m).map(function (g) { return g + ' ' + m.filter(function (s) { return gradeOf(s) === g; }).length; }).join('・'));
+        lines.push('第 ' + i + ' 隊 ' + m.length + ' 人' + (parts.length && m.length ? '（' + parts.join('｜') + '）' : ''));
+      }
+      var un = list.filter(function (s) { return cur[s.id] === ''; }), unDone = un.filter(done).length;
+      if (un.length) lines.push('未分隊 ' + un.length + ' 人' + (unDone ? '（其中程序完成 ' + unDone + ' 人）' : ''));
+      var notDoneIn = list.filter(function (s) { return !done(s) && cur[s.id] !== ''; }).length;
+      if (notDoneIn) lines.push('有 ' + notDoneIn + ' 位還沒程序完成的人已分隊');
+      $('.squad-sum', body).innerHTML = lines.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('');
+    }
+    body.addEventListener('change', function (e) {
+      if (e.target.name === 'onlyDone') { sync(); return; }
+      var r = e.target.closest('.squad-row'); if (r) { cur[r.getAttribute('data-id')] = e.target.value; sync(); }
     });
+    if (!RO()) {
+      $('[data-a=clear]', body).addEventListener('click', function () { list.forEach(function (s) { cur[s.id] = ''; }); sync(); });
+      $('[data-a=redo]', body).addEventListener('click', function () {
+        list.forEach(function (s) { cur[s.id] = ''; });
+        autoSquads(list.filter(done), cur, n); sync();
+      });
+      $('[data-a=auto]', body).addEventListener('click', function () {
+        autoSquads(list.filter(function (s) { return done(s) || cur[s.id] !== ''; }), cur, n); sync();
+      });
+    }
     sync();
+    // 批次匯入：從 Excel／Google 試算表複製「姓名、小隊」兩欄貼上（或選 CSV 檔）
+    if (!RO()) {
+      $('.squad-list', body).insertAdjacentHTML('beforebegin', '<details class="squad-import"><summary>批次匯入小隊名單</summary>' +
+        '<div class="small muted">一行一位：姓名（或身分證字號、Email）和小隊號碼，中間用 Tab、逗號或空白隔開，例如「王小明　3」或「王小明,第3隊」。可以直接從 Excel／Google 試算表複製兩欄貼上，也可以選 CSV 檔。第一行是標題沒關係，會自動略過。</div>' +
+        '<textarea class="input" rows="5" placeholder="王小明	1&#10;陳小美	2"></textarea>' +
+        '<div class="row wrap" style="gap:8px"><button class="btn sm primary" type="button" data-a="imp">套用到下方名單</button><label class="btn sm ghost">選 CSV 檔<input type="file" accept=".csv,.txt,text/csv,text/plain" hidden></label></div>' +
+        '<div class="small squad-imp-msg"></div></details>');
+      var impBox = $('.squad-import', body);
+      $('input[type=file]', impBox).addEventListener('change', function (e) {
+        var file = e.target.files[0]; if (!file) return;
+        var rd = new FileReader();
+        rd.onload = function () { $('textarea', impBox).value = String(rd.result).replace(/^\uFEFF/, ''); e.target.value = ''; };
+        rd.readAsText(file, 'utf-8');
+      });
+      $('[data-a=imp]', impBox).addEventListener('click', function () {
+        var r = importSquads($('textarea', impBox).value, list, n);
+        Object.keys(r.assign).forEach(function (id) { cur[id] = r.assign[id]; });
+        var msg = ['已套用 ' + Object.keys(r.assign).length + ' 人'].concat(r.problems);
+        var box = $('.squad-imp-msg', impBox);
+        box.innerHTML = msg.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('');
+        box.style.color = r.problems.length ? 'var(--bad)' : '';
+        sync();
+        if (Object.keys(r.assign).length) toast('已套用 ' + Object.keys(r.assign).length + ' 人的小隊，按儲存才會寫回');
+      });
+    }
     $('.squad-sum', body).insertAdjacentHTML('afterend', '<div><button class="btn sm ghost" type="button" data-a="staff">各小隊專輔與隨輔…</button></div>');
     $('[data-a=staff]', body).addEventListener('click', function () { openSquadStaff(); });
     modal({ title: '分小隊', desc: '共 ' + n + ' 隊，' + list.length + ' 位學員（已取消、失敗的不列入）。改完按儲存才會寫回。', body: body, wide: true,
