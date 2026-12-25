@@ -16,7 +16,7 @@ function store(key, val, persist) {
     if (val === undefined) return sessionStorage.getItem(key) || localStorage.getItem(key);
     sessionStorage.removeItem(key);
     localStorage.removeItem(key);
-    if (key === 'camp_token' && val === null) cacheClear();   // 登出或換人：畫面快取一起清掉
+    if (key === 'camp_token' && val === null) { cacheClear(); offClear(); }   // 登出或換人：畫面快取、離線名單一起清掉
     if (val !== null) (persist ? localStorage : sessionStorage).setItem(key, val);
   } catch (e) { return null; }
 }
@@ -81,6 +81,19 @@ function cacheSet(key, data) {
 function cacheClear() {
   try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(CACHE_PREFIX) === 0) sessionStorage.removeItem(k); }); } catch (e) {}
 }
+/* 報到模式的離線資料：登入資料、專案清單、報到名單存在這台手機（localStorage），
+ * 現場斷網時重新打開報到頁也能繼續報到（報到本身本來就先存在手機、連上網路再送）。
+ * 綁定這次登入（token 末段），登出或換人就清掉；超過 4 天的不用。還沒送出的報到（camp-checkin-queue）不受影響。 */
+var OFF_PREFIX = 'camp-ckoff:', OFF_MAX_AGE = 4 * 86400000;
+function offTok() { return String(App.token || '').slice(-16); }
+function offSet(k, d) { try { localStorage.setItem(OFF_PREFIX + k, JSON.stringify({ t: offTok(), at: Date.now(), d: d })); } catch (e) {} }
+function offGet(k) {
+  try {
+    var o = JSON.parse(localStorage.getItem(OFF_PREFIX + k) || 'null');
+    return o && o.t && o.t === offTok() && Date.now() - o.at < OFF_MAX_AGE ? o : null;
+  } catch (e) { return null; }
+}
+function offClear() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(OFF_PREFIX) === 0) localStorage.removeItem(k); }); } catch (e) {} }
 /**
  * 讀取型 API 的快速版：有上次的資料就先 show(data, false)，拿到最新的再 show(data, true)。
  * 用法 apiFast('getProjectData', prefix, show)；回傳的 Promise 在拿到最新資料後完成。
@@ -1848,15 +1861,17 @@ var Bell = {
 window.addEventListener('resize', function () { Bell.place(); });
 
 /** 每個功能頁呼叫：確認登入 → 畫頂部列 → 執行頁面程式 */
-App.page = function (name, init) {
+App.page = function (name, init, opts) {
+  var offline = !!(opts && opts.offline);   // 報到模式：斷網時用這支手機上次存的登入資料打開
   function start() {
     App.token = store('camp_token');
     if (!App.token) { location.href = 'index.html'; return; }
     // 上次確認過的登入資料先用，畫面不用等；背景再向後端確認一次（失效會自動跳回登入頁）
-    var known = cacheGet(cacheKey('whoami'));
+    var known = cacheGet(cacheKey('whoami')) || (offline && (offGet('whoami') || {}).d) || null;
     var quick = !!(known && !known.mustChange && !known.termsNeeded);
     var check = api('whoami', location.href).then(function (u) {
       cacheSet(cacheKey('whoami'), u);
+      if (offline) offSet('whoami', u);
       if (quick) { if (u.mustChange || u.termsNeeded) location.reload(); else App.user = u; }   // 需要改密碼或重新同意條款：重新走一次檢查
       return u;
     });
@@ -1873,7 +1888,7 @@ App.page = function (name, init) {
       var flagged = u.mustChange || u.termsNeeded;
       var gate = u.mustChange ? forceNewPassword() : Promise.resolve();
       gate.then(function () { return u.termsNeeded ? requireTerms() : null; }).then(function () {
-        if (flagged) cacheSet(cacheKey('whoami'), Object.assign({}, u, { mustChange: false, termsNeeded: false }));   // 已改密碼／已同意，下一頁不用再等
+        if (flagged) { cacheSet(cacheKey('whoami'), Object.assign({}, u, { mustChange: false, termsNeeded: false })); if (offline) offSet('whoami', Object.assign({}, u, { mustChange: false, termsNeeded: false })); }   // 已改密碼／已同意，下一頁不用再等
         init(root, params);
       });
     }).catch(function (e) {

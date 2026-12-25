@@ -54,6 +54,7 @@
     .ck-row .small { white-space: nowrap; }
     .ck-grp { margin: 12px 0 2px; font-size: 13px; font-weight: 700; color: var(--text-2); }
     .ck-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .ck-off { padding: 10px 14px; border-radius: 12px; background: var(--warn-soft, #fff4e0); color: var(--warn, #8a5300); font-size: 14px; line-height: 1.6; }
   </style>
 </head>
 <body>
@@ -65,6 +66,7 @@
     </div>
     <label class="field"><span>專案</span><select class="input" id="ck-project"></select></label>
     <div id="ck-body" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+      <div class="ck-off hidden" id="ck-off"></div>
       <div class="ck-mode" id="ck-mode"></div>
       <div id="ck-queue"></div>
       <div class="ck-count" id="ck-count"></div>
@@ -159,35 +161,68 @@ App.page('checkin', function (root, params) {
   setInterval(function () { if (navigator.onLine !== false) flush(); }, 20000);
 
   /* ---------- 專案與名單 ---------- */
-  api('listProjects').then(function (r) {
-    var sel = $('#ck-project', root);
+  /* 斷網時：專案清單、報到名單用這支手機上次存的（app.js offGet／offSet），報到照常排隊 */
+  var filled = false;
+  function fillProjects(list) {
+    var sel = $('#ck-project', root), keep = sel.value || params.prefix || '';
+    sel.innerHTML = '';
     sel.appendChild(new Option('請選擇專案', ''));
-    r.projects.filter(function (p) { return p.effective !== '已封存'; }).forEach(function (p) { sel.appendChild(new Option(p.prefix + '　' + p.name + (p.readOnly ? '（' + p.effective + '）' : ''), p.prefix)); });
-    if (params.prefix) { sel.value = params.prefix; choose(params.prefix); }
-  }).catch(function (e) { toast(e.message, true); });
+    list.filter(function (p) { return p.effective !== '已封存'; }).forEach(function (p) { sel.appendChild(new Option(p.prefix + '　' + p.name + (p.readOnly ? '（' + p.effective + '）' : ''), p.prefix)); });
+    sel.value = keep;
+    if (!filled && sel.value) { filled = true; choose(sel.value); }
+    filled = true;
+  }
+  var projSnap = offGet('projects');
+  if (projSnap && navigator.onLine === false) fillProjects(projSnap.d);
+  api('listProjects').then(function (r) {
+    offSet('projects', r.projects);
+    fillProjects(r.projects);
+  }).catch(function (e) {
+    if (projSnap && (isNetErr(e) || isRetry(e))) { if (!filled) fillProjects(projSnap.d); return; }
+    toast(projSnap ? e.message : isNetErr(e) ? '連不上網路，而且這支手機還沒存過報到名單：請先在有網路的地方打開一次報到頁' : e.message, true);
+  });
   $('#ck-project', root).addEventListener('change', function (e) { choose(e.target.value); });
 
+  var inited = false, offAt = 0;   // offAt：畫面上的名單是什麼時候的（0＝剛從伺服器拿到）
   function choose(p) {
-    prefix = p; D = null;
+    prefix = p; D = null; inited = false; offAt = 0; drawOff();
     $('#ck-res', root).innerHTML = '';
     $('#ck-body', root).classList.toggle('hidden', !p);
     if (!p) return;
     history.replaceState(null, '', 'checkin.html?prefix=' + encodeURIComponent(p));
     load(true).then(function () { flush(); });   // 上次沒送完的接著送
+    drawQueue();
   }
 
+  function use(d) {
+    D = d;
+    if (!inited) {
+      inited = true;
+      trial = d.trialDefault || d.readOnly;
+      if (d.readOnly) toast('專案目前是「' + d.effective + '」，只能瀏覽，不能報到', true);
+    }
+    render();
+  }
+  function drawOff() {
+    var box = $('#ck-off', root);
+    box.classList.toggle('hidden', !offAt);
+    if (offAt) box.textContent = '目前連不上網路：名單是 ' + fmtTime(new Date(offAt).toISOString()) + ' 存在這支手機的版本。可以照常掃描、搜尋、報到，報到會先存在這支手機，連上網路後自動送出。';
+  }
   function load(first) {
-    var want = prefix;
-    return apiFast('checkinData', want, function (d) {
+    var want = prefix, snap = offGet('ck:' + want);
+    if (first && snap && navigator.onLine === false) { offAt = snap.at; drawOff(); use(snap.d); }
+    return apiFast('checkinData', want, function (d, fresh) {
       if (want !== prefix) return;
-      D = d;
-      if (first) {
-        trial = d.trialDefault || d.readOnly; first = false;
-        if (d.readOnly) toast('專案目前是「' + d.effective + '」，只能瀏覽，不能報到', true);
-      }
-      $('#ck-sync', root).textContent = '名單更新：' + fmtTime(new Date().toISOString()) + '（每 20 秒自動更新）';
-      render();
-    }).catch(function (e) { $('#ck-sync', root).textContent = '名單更新失敗：' + e.message + '（畫面上是上次的名單）'; });
+      if (fresh) { offSet('ck:' + want, d); offAt = 0; drawOff(); }
+      use(d);
+      if (fresh) $('#ck-sync', root).textContent = '名單更新：' + fmtTime(new Date().toISOString()) + '（每 20 秒自動更新）';
+    }).catch(function (e) {
+      if (want !== prefix) return;
+      var net = isNetErr(e) || isRetry(e);
+      if (!D && snap && net) { offAt = snap.at; use(snap.d); }
+      if (D && net) { if (!offAt) offAt = (offGet('ck:' + want) || snap || { at: Date.now() }).at; drawOff(); }
+      $('#ck-sync', root).textContent = D ? '名單更新失敗：' + e.message + '（畫面上是上次的名單）' : net ? '連不上網路，而且這支手機還沒存過這個專案的報到名單：請先在有網路的地方打開一次報到頁。' : '名單載入失敗：' + e.message;
+    });
   }
   setInterval(function () { if (prefix && !document.hidden && !$('#busy-veil')) load(); }, 20000);
 
@@ -196,6 +231,7 @@ App.page('checkin', function (root, params) {
   function apply(st) {
     if (!D || !st) return;
     D.students.forEach(function (x, i) { if (x.id === st.id) D.students[i] = st; });
+    if (!offAt) offSet('ck:' + prefix, D);   // 存起來的名單也跟著更新（斷網後重新打開還看得到誰已經到了）
   }
   function squadText(s) { return s.squad === '' ? '未分隊' : '第 ' + s.squad + ' 隊'; }
 
@@ -350,7 +386,12 @@ App.page('checkin', function (root, params) {
       return api('checkinScan', prefix, { code: text }, { trial: trial }).then(function (r) {
         if (r.result === 'blocked') toast(r.student.name + r.message, true);
         else { apply(r.student); render(); }
-      }).catch(function (e) { toast(e.message, true); }).then(function () { paused = false; });
+      }).catch(function (e) {
+        if (!isNetErr(e) && !isRetry(e)) { toast(e.message, true); return; }
+        // 斷網：名單裡沒有這個人（可能是剛錄取），QR code 先記下來，連上網路後由伺服器確認；不符合資格會出現在「被後端退回」
+        setQueue(queue().concat([{ prefix: prefix, by: { code: text }, id: m[2], name: '名單外的 QR code（' + m[2] + '）', trial: trial, rid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), t: Date.now() }]));
+        toast('離線中，名單裡找不到這個人：QR code 已先記下，連上網路後由伺服器確認', true);
+      }).then(function () { paused = false; });
     });
   }
   App.checkinCode = onCode;   // 測試用：直接送入掃到的內容
@@ -432,7 +473,7 @@ App.page('checkin', function (root, params) {
     box.querySelector('button').addEventListener('click', function () { copyBtn(this, location.origin + location.pathname + (prefix ? '?prefix=' + encodeURIComponent(prefix) : '')); });
   }
   document.addEventListener('visibilitychange', function () { if (document.hidden && stream) stopCam(); });
-});
+}, { offline: true });   // 斷網時也能用上次存的登入資料打開
 </script>
 </body>
 </html>
