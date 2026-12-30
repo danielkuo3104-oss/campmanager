@@ -760,6 +760,7 @@ App.page('students', function (root, params) {
       ], function (v) { run(s, 'feeChange', v); });
     }, false, 'yes');
     add('團報同伴填表提醒', !!s.groupIncomplete && D.activeStatuses.indexOf(s.status) >= 0 && s.status !== '申請取消', function () { run(s, 'groupRemind', {}); }, false, 'yes');
+    add('寄送範本通知…', !!s.email, function () { askTemplate(function (v) { run(s, 'template', v); }); }, false, 'yes');
     add('寄送特殊訊息…', !!s.email, function () {
       ask('寄送特殊訊息', [{ name: 'subject', label: '主旨', required: true }, { name: 'body', label: '內容', type: 'textarea', required: true, format: true, presets: P('message'), presetJoin: '\n', hint: '可用粗體、顏色、連結、按鈕與 {{姓名}} 等變數；下一步會看到預覽' }], function (v) { run(s, 'custom', v); }, false, { onOpen: msgTplOnOpen });
     }, false, 'yes');
@@ -825,6 +826,27 @@ App.page('students', function (root, params) {
         return api('saveProjectMsgTemplates', prefix, list).then(function (r) { m.project = r; });
       }
     };
+  }
+  /** 寄送範本通知：從現有通知範本（營前通知等）挑一個，單獨寄給這位（或勾選的）學員；下一步看預覽 */
+  function tplSendFields() {
+    var list = D.sendTemplates || [];
+    return [
+      { name: 'code', label: '範本', type: 'select', required: true, options: list.map(function (t) { return { value: t.code, label: t.name }; }), value: list.length ? list[0].code : '' },
+      { name: 'message', label: '補充訊息（選填）', type: 'textarea', format: true, hint: '' }
+    ];
+  }
+  function tplSendOnOpen(ov) {
+    var f = $('form', ov), sel = f.elements.code, ta = f.elements.message, wrap = ta.closest('.field'), hint = $('.hint', wrap) || wrap.appendChild(el('<span class="hint"></span>'));
+    function sync() {
+      var t = (D.sendTemplates || []).filter(function (x) { return x.code === sel.value; })[0] || {};
+      wrap.classList.toggle('hidden', !t.msg);
+      hint.textContent = t.msg ? '會插在範本 {{' + t.msg + '}} 的位置，不需要就留空。範本內容在「信件範本」修改。' : '';
+    }
+    sel.addEventListener('change', sync); sync();
+  }
+  function askTemplate(then) {
+    if (!(D.sendTemplates || []).length) { toast('沒有可以寄的範本', true); return; }
+    formDialog({ title: '寄送範本通知', desc: '用「信件範本」裡寫好的通知（例如營前通知）單獨寄出，只寄信、不改狀態。', fields: tplSendFields(), onOpen: tplSendOnOpen }).then(function (v) { if (v) then(v); });
   }
   function msgTplOnOpen(ov) {
     var f = $('form', ov);
@@ -2567,6 +2589,7 @@ App.page('students', function (root, params) {
   var BATCH = {
     confirmPaid: { label: '確認繳款', mail: true },
     custom: { label: '寄送特殊訊息', mail: true },
+    template: { label: '寄送範本通知', mail: true },
     setStatus: { label: '手動變更狀態' },
     cancel: { label: '取消報名', danger: true }
   };
@@ -2601,7 +2624,8 @@ App.page('students', function (root, params) {
     if (action === 'cancel') fields = [{ name: 'reason', label: '取消原因', type: 'textarea', required: true, presets: P('cancel'), placeholder: '例如：超過匯款期限未繳費' },
       { name: 'sendMail', label: '寄送「取消報名通知」給學員', type: 'checkbox', value: true },
       { name: 'info', type: 'note', html: '取消後釋出名額（自動遞補模式會自動遞補候補）。已繳費或申請取消的學員會略過，請個別用「處理退款並取消報名」計算退款。' }];
-    var more = action === 'setStatus' ? statusMore : action === 'custom' ? { onOpen: msgTplOnOpen } : {};
+    if (action === 'template') fields = tplSendFields();
+    var more = action === 'setStatus' ? statusMore : action === 'custom' ? { onOpen: msgTplOnOpen } : action === 'template' ? { onOpen: tplSendOnOpen } : {};
     var step = fields ? formDialog({ title: BATCH[action].label + '（' + ids.length + ' 位）', fields: fields, danger: action === 'cancel', onOpen: more.onOpen, check: more.check }) : Promise.resolve({});
     step.then(function (extra) {
       if (!extra) return;

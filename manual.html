@@ -1318,6 +1318,7 @@
 <tr><td>匯款異常通知…</td><td><span class="sx-pill c-info">已報名</span>、<span class="sx-pill c-brand">繳款待核覆</span>、<span class="sx-pill c-bad">匯款逾期</span>、<span class="sx-pill c-bad">匯款異常</span></td><td><span class="sx-pill c-bad">匯款異常</span></td><td>匯款異常通知</td><td>確認繳款或手動變更狀態</td></tr>
 <tr><td>報名費用異動通知…</td><td><span class="sx-pill c-info">已報名</span>、<span class="sx-pill c-brand">繳款待核覆</span>、<span class="sx-pill c-bad">匯款逾期</span>、<span class="sx-pill c-bad">匯款異常</span>、<span class="sx-pill c-warn">候補中</span></td><td>不變（改應繳金額）</td><td>報名費用異動通知</td><td>再做一次異動改回來</td></tr>
 <tr><td>團報同伴填表提醒</td><td>佔名額且團報未齊</td><td>不變</td><td>團報同伴填表提醒（寄給全團已報名的人）</td><td>不改資料</td></tr>
+<tr><td>寄送範本通知…</td><td>有信箱就可以</td><td>不變</td><td>你選的通知範本（例如營前通知）</td><td>不改資料</td></tr>
 <tr><td>寄送特殊訊息…</td><td>有信箱就可以</td><td>不變</td><td>你自己寫的主旨與內容</td><td>不改資料</td></tr>
 <tr><td>確認繳款…</td><td><span class="sx-pill c-info">已報名</span>、<span class="sx-pill c-brand">繳款待核覆</span>、<span class="sx-pill c-bad">匯款逾期</span>、<span class="sx-pill c-bad">匯款異常</span>（以及<span class="sx-pill c-brand">資格審核中</span>以外還沒完成的有效報名）</td><td><span class="sx-pill c-ok">程序完成</span></td><td>繳款確認通知</td><td>手動變更狀態（已繳金額不會清掉）</td></tr>
 <tr><td>標記<span class="sx-pill c-brand">繳款待核覆</span></td><td><span class="sx-pill c-info">已報名</span>、<span class="sx-pill c-bad">匯款逾期</span>、<span class="sx-pill c-bad">匯款異常</span></td><td><span class="sx-pill c-brand">繳款待核覆</span></td><td>不寄</td><td>手動變更狀態</td></tr>
@@ -1364,6 +1365,8 @@
 <h4>團報同伴填表提醒</h4>
 <p>〔寄信〕這團還有同伴沒填表時才能按（團已到齊會出現「這位學員的團報已經到齊，不需要提醒」）。<b>寄給這團所有已報名的人</b>，不只你點的這位；信裡列出還沒填的同伴和預留名額的到期時間。摘要會先列出收件的每一位。</p>
 <div class="tip">系統在預留到期前 24 小時會自動通知管理員（鈴鐺與信件），但不會自動提醒學員。要不要提醒由你決定。</div>
+<h4>寄送範本通知…</h4>
+<p>〔寄信〕任何狀態、只要有信箱就能用。從「信件範本」裡挑一個寫好的通知（營前通知排第一，其他像繳款確認、候補通知等也能選，管理員通知除外），單獨寄給這位學員，例如後來才報名、沒收到群發的營前通知的人。範本裡有 {{訊息}} 或 {{原因}} 時可以填補充訊息。下一步會看到代入這位學員資料的預覽；只寄信、不改狀態，狀態紀錄會記「寄出：範本名稱」。勾選多位學員（例如先篩選某個小隊）後，批次操作列也有 <span class="sx-btn">寄送範本通知…</span>。</p>
 <h4>寄送特殊訊息…</h4>
 <p>〔寄信〕任何狀態、只要有信箱就能用。填「主旨」與「內容」，內容有完整的格式工具列（粗體、顏色、卡片、按鈕…）和變數，例如 {{姓名}}。只寄信、不改狀態，狀態紀錄會記「寄出：特殊訊息」。要一次寄給很多人請用 <a href="#mail-bulk">群發通知</a>。</p>
 <p>視窗最上面有 <span class="sx-btn">從範本挑選…</span>：選一則範本就把主旨與內容帶進來，可以再修改；已經寫了東西時會先問要不要取代。範本分兩種：<b>本專案</b>（在「報名與學員管理 → 信件範本 → 特殊訊息範本」管理，或寄信時按 <span class="sx-btn">存成本專案範本…</span>，同名會覆蓋）和<b>系統共用</b>（總管在「系統管理 → 信件範本 → 特殊訊息範本（系統共用）」維護，所有專案都看得到，預設有同意書簽署提醒、交通方式調查提醒、營隊資訊更新）。批次寄送特殊訊息、群發的特殊訊息也一樣可以挑。</p>
