@@ -67,6 +67,8 @@
     .pf-link svg { flex: none; }
     @media (min-width: 521px) { .pf-mask { align-items: center; } }
     @media (max-width: 520px) { .pf-row { grid-template-columns: 1fr; } .pf-body { padding: 20px 16px; } }
+    /* 手機：送出、查詢按鈕整排寬，大拇指好按 */
+    @media (max-width: 520px) { .pf-steps > div > .btn:not(.sm) { width: 100%; } }
   </style>
 </head>
 <body>

@@ -44,6 +44,8 @@
     .pf-dlg-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
     @media (min-width: 521px) { .pf-mask { align-items: center; } }
     @media (max-width: 520px) { .pf-row { grid-template-columns: 1fr; } .pf-body { padding: 20px 16px; } }
+    /* 手機：送出、查詢按鈕整排寬，大拇指好按 */
+    @media (max-width: 520px) { .pf-steps > div > .btn:not(.sm) { width: 100%; } }
 
     [hidden] { display: none !important; }
     /* iPhone 點到字級小於 16px 的輸入框會自動放大畫面 */
