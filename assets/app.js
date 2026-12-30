@@ -1357,7 +1357,7 @@ function openTemplateEditor(t, opts) {
     '<div style="display:flex;flex-direction:column;gap:8px;min-width:0"><div class="row wrap" style="gap:8px"><span class="small muted grow">即時預覽（文字以 OOO、數字以 000 代入）</span><label class="check small" data-nodirty><input type="checkbox" class="note-toggle"' + (MAIL_NOTES_SHOWN ? ' checked' : '') + '><span>顯示內部備註</span></label></div>' +
     '<div class="row wrap tpl-head" style="gap:8px"><span class="small">這封信的標頭顏色</span>' + hexField('tpl-headhex', normHex(t.headerColor) || defHead) +
     '<button class="btn sm ghost" type="button" data-head-reset>恢復預設</button><span class="small muted grow head-state"></span></div>' +
-    '<div class="small" data-subj style="font-weight:600"></div><iframe class="mail-frame" sandbox=""></iframe></div></div>');
+    '<div class="small" data-subj style="font-weight:600"></div><iframe class="mail-frame" sandbox="allow-same-origin"></iframe></div></div>');
   var subj = $('[name=subject]', body), ta = $('[name=body]', body), frame = $('iframe', body);
   subj.value = t.subject; ta.value = t.body;
   // 報名成功、候補、遞補錄取沒放 {{回覆內容}} 時，寄出會自動附在最後：編輯框也直接顯示那個方塊，左右才對得起來
@@ -1381,14 +1381,50 @@ function openTemplateEditor(t, opts) {
   }
   footSel.addEventListener('change', function () {
     if (footSel.value === 'custom' && !footTa.value.trim()) { footEd.value = opts.footer || ''; }
-    closingUi(); preview();
+    closingUi(); preview('end');
   });
-  sigSel.addEventListener('change', function () { closingUi(); preview(); });
+  sigSel.addEventListener('change', function () { closingUi(); preview('end'); });
   function usedFooter() { return footSel.value === 'custom' ? footTa.value : footSel.value === 'none' ? '' : (opts.footer || ''); }
   function usedSig() { return sigSel.value === 'custom' && sigIn.value.trim() ? sigIn.value : defSig; }
   $('.subj-var', body).appendChild(varPicker(subjEd));
   $('.tpl-bar', body).appendChild(formatToolbar(bodyEd, { vars: true }));
-  function preview() {
+  // 預覽跟著編輯位置：只換內容不重新載入（捲動位置不跳回最上面），並捲到正在編輯的那一段
+  // iframe 用 allow-same-origin（仍不允許執行程式）才能從這裡改內容與捲動
+  var frameReady = false, frameHtml = '', follow = null;
+  frame.addEventListener('load', function () { frameReady = true; paintFrame(); });
+  function paintFrame() {
+    var d = null;
+    try { d = frameReady && frame.contentDocument; } catch (e) { d = null; }
+    if (!d || !d.body) { frame.srcdoc = frameHtml; return; }
+    if (d.body.innerHTML !== frameHtml) d.body.innerHTML = frameHtml;
+    var how = follow; follow = null;
+    if (how === null || how === undefined) return;
+    var se = d.scrollingElement || d.documentElement, vh = se.clientHeight || frame.clientHeight;
+    if (how === 'end') { se.scrollTop = se.scrollHeight; return; }
+    var mk = d.querySelector('[data-caret]'), y;
+    if (mk) y = mk.getBoundingClientRect().top + se.scrollTop;
+    else if (typeof how === 'number') y = how * se.scrollHeight;
+    else return;
+    var top = y - se.scrollTop;
+    if (top < 40 || top > vh - 60) se.scrollTop = Math.max(0, y - vh / 3);
+  }
+  // 在游標附近放一個看不見的記號；放了會改變排版（例如在連結網址裡）就往前一行找，都不行就用行數比例
+  var CARET = '\uE000';
+  function caretSpot(text, build, base) {
+    var pos = Math.min(bodyEd.selectionEnd, text.length);
+    var lineEnd = text.indexOf('\n', pos); if (lineEnd < 0) lineEnd = text.length;
+    var tries = [pos, lineEnd], p = text.lastIndexOf('\n', pos - 1);
+    for (var i = 0; i < 20 && p >= 0; i++) { tries.push(p); p = p > 0 ? text.lastIndexOf('\n', p - 1) : -1; }
+    for (var k = 0; k < tries.length; k++) {
+      var h = build(text.slice(0, tries[k]) + CARET + text.slice(tries[k])), at = h.indexOf(CARET);
+      if (at < 0 || h.indexOf(CARET, at + 1) >= 0 || h.split(CARET).join('') !== base) continue;
+      if (h.lastIndexOf('<', at) > h.lastIndexOf('>', at)) continue;   // 落在標籤屬性裡
+      return { html: h.split(CARET).join('<span data-caret></span>') };
+    }
+    var lines = text.split('\n').length || 1;
+    return { ratio: (text.slice(0, pos).split('\n').length - 1) / lines };
+  }
+  function preview(how) {
     $('[data-subj]', body).textContent = '主旨：' + stripNotes(subj.value).replace(/\{\{\s*([^}]+?)\s*\}\}/g, function (m, k) { return sample[k] !== undefined ? sample[k] : m; })
       .replace(/\*\*|==|\[\/?[ROYGBPK]\]|\[\/?center\]|\[\/?nowrap\]|\[\/?(?:特大|大|中|小)\]|\[color=#[0-9a-fA-F]{3,6}\]|\[\/color\]/g, '');
     // 報名成功、候補、遞補錄取：專案有勾選回覆內容時會自動附在最後
@@ -1396,6 +1432,16 @@ function openTemplateEditor(t, opts) {
     var auto = false;
     var fields = opts.questions ? $$('.tpl-echo input:checked', body).map(function (i) { return i.value; }) : undefined;
     var echo = echoSampleHtml(fields);
+    var build = function (src) { return blockBr(previewHtml(src).split('%%CONTACTS%%').join(contactsSampleHtml(opts.contacts))); };
+    var final = build(text);
+    follow = how || null;
+    if (how === 'caret') {
+      var spot = caretSpot(text, build, final);
+      if (spot.html) final = spot.html; else follow = spot.ratio;
+    }
+    frameHtml = mailPreviewDoc(sample['營隊名稱'], final, normHex($('.tpl-headhex .fmt-hexin', body).value) || opts.headerColor);
+    paintFrame();
+    function previewHtml(text) {
     var html = markupToHtml(text, sample).split('%%ECHO%%').join(echo +
       (!fields ? '<div style="font-size:12px;color:#9ca3af;margin-top:6px">（預覽示意：實際顯示各專案勾選的題目；沒勾選就不附）</div>' : '') +
       (fields && !fields.length && /%%ECHO%%/.test(markupToHtml(text, sample)) && !auto ? '<div style="font-size:12px;color:#9ca3af">（目前沒有勾選要附上的報名資料）</div>' : ''));
@@ -1404,8 +1450,8 @@ function openTemplateEditor(t, opts) {
     var placed = /\{\{\s*聯絡人員\s*\}\}/.test(stripNotes(text) + '\n' + stripNotes(usedFooter()));
     html += mailClosingPreview(usedFooter(), usedSig(), sample, !placed && opts.contactsInMail !== false ? contacts : '') +
       (opts.closingNote ? '<div style="margin-top:6px;text-align:center;font-size:11px;color:#b0b5b2">' + esc(opts.closingNote) + '</div>' : '');
-    html = html.replace(/(?:<br>)?%%PAYINFO%%(?:<br>)?/g, payInfoSampleHtml(opts.realVars)).replace(/(?:<br>)?%%REFUND%%(?:<br>)?/g, refundSampleHtml(opts.refund)).replace(/(?:<br>)?%%REFUNDDETAIL%%(?:<br>)?/g, refundDetailHtml(opts.refundDetail)).replace(/(?:<br>)?%%HOTEL%%(?:<br>)?/g, hotelSampleHtml(opts.hotel)).replace(/(?:<br>)?%%PORTAL%%(?:<br>)?/g, portalSampleHtml(opts.portalUrl, opts.portalKeyLabel));
-    frame.srcdoc = mailPreviewDoc(sample['營隊名稱'], blockBr(html.split('%%CONTACTS%%').join(contacts)), normHex($('.tpl-headhex .fmt-hexin', body).value) || opts.headerColor);
+    return html.replace(/(?:<br>)?%%PAYINFO%%(?:<br>)?/g, payInfoSampleHtml(opts.realVars)).replace(/(?:<br>)?%%REFUND%%(?:<br>)?/g, refundSampleHtml(opts.refund)).replace(/(?:<br>)?%%REFUNDDETAIL%%(?:<br>)?/g, refundDetailHtml(opts.refundDetail)).replace(/(?:<br>)?%%HOTEL%%(?:<br>)?/g, hotelSampleHtml(opts.hotel)).replace(/(?:<br>)?%%PORTAL%%(?:<br>)?/g, portalSampleHtml(opts.portalUrl, opts.portalKeyLabel));
+    }
   }
   body.addEventListener('change', function (e) { if (e.target.closest('.tpl-echo')) preview(); });
   bindHexField($('.tpl-headhex', body));
@@ -1436,7 +1482,20 @@ function openTemplateEditor(t, opts) {
     preview();
   });
   var timer = null;
-  body.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { closingUi(); preview(); }, 150); });
+  // 改內容或結尾時，預覽捲到那個位置；只移動游標（點別段、方向鍵）也跟著
+  function whereOf(t) {
+    if (!t || !t.nodeType) return null;
+    if (bodyEd.el.contains(t)) return 'caret';
+    if (footEd.el.contains(t) || sigEd.el.contains(t)) return 'end';
+    return null;
+  }
+  body.addEventListener('input', function (e) { var how = whereOf(e.target); clearTimeout(timer); timer = setTimeout(function () { closingUi(); preview(how); }, 150); });
+  var caretTimer = null;
+  document.addEventListener('selectionchange', function onCaret() {
+    if (!body.isConnected && frameReady) { document.removeEventListener('selectionchange', onCaret); return; }
+    if (document.activeElement !== bodyEd.el) return;
+    clearTimeout(caretTimer); caretTimer = setTimeout(function () { preview('caret'); }, 250);
+  });
   closingUi();
   preview();
   var ctl = null;
