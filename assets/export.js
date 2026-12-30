@@ -172,7 +172,7 @@ function openExportDialog(o) {
   function count() { $('.export-count', body).textContent = '將匯出 ' + pick($('input[name=scope]:checked', body).value).length + ' 筆'; }
   function hint() {
     var n = selected().length + tools().length;
-    $('.export-hint', body).textContent = '已選 ' + n + ' 欄。欄位多於 7 欄時建議用橫式；PDF 的欄位順序與上面相同，功能欄放在最後。';
+    $('.export-hint', body).textContent = '已選 ' + n + ' 欄。欄位多於 7 欄時建議用橫式；PDF 的欄位順序與上面相同，有勾學員姓名時姓名固定放第一欄，功能欄放在最後。';
   }
   $$('[data-all],[data-none]', body).forEach(function (b) {
     b.addEventListener('click', function () {
@@ -228,6 +228,10 @@ function openExportDialog(o) {
       var q = k.slice(2);
       return { key: k, label: q, hl: (p.highlight || {})[q], raw: function (s) { return (s.data || {})[q]; }, get: function (s) { return exportCellText_((s.data || {})[q]); } };
     });
+    // 有勾學員姓名（報名表對應的姓名題目）時，姓名固定放第一欄
+    var nameKey = 'q:' + ((p.mapping && p.mapping.name) || '姓名');
+    var ni = fields.map(function (f) { return f.key; }).indexOf(nameKey);
+    if (ni > 0) fields.unshift(fields.splice(ni, 1)[0]);
     v.tools.forEach(function (t, i) {
       fields.push({ key: 'tool:' + i, label: t.label, tool: t.kind, get: function () { return t.kind === 'check' ? '☐' : ''; } });
     });
