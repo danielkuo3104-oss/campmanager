@@ -69,6 +69,7 @@ App.page('admin', function (root, params) {
       tab = b.getAttribute('data-tab');
       $$('#ad-tabs button', root).forEach(function (x) { x.classList.toggle('on', x === b); });
       render();
+      var bd = $('#ad-body', root); bd.classList.remove('tab-enter'); void bd.offsetWidth; bd.classList.add('tab-enter');   // 換分頁：內容淡入
     });
   });
 

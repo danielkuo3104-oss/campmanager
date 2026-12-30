@@ -203,7 +203,16 @@ function toast(msg, bad) {
   var t = el('<div class="toast' + (bad ? ' bad' : '') + '"' + (bad ? ' role="alert"' : ' role="status"') + '></div>');
   t.textContent = msg;
   root.appendChild(t);
-  setTimeout(function () { t.remove(); }, bad ? 6000 : 3200);
+  // 時間到先往下淡出再拿掉
+  setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 240); }, bad ? 6000 : 3200);
+}
+/** 視窗、側邊面板關掉時：內容馬上拿掉，只留一層空的暗底淡掉，畫面不會「啪」一下變亮 */
+function layerFade_() {
+  if (!document.body || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  var g = document.createElement('div');
+  g.className = 'layer-fade'; g.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(g);
+  setTimeout(function () { g.remove(); }, 220);
 }
 var busyCount = 0;
 function busy(on) {
@@ -346,7 +355,7 @@ function modal(opts) {
     function close(v) {
       if (closed) return;
       closed = true;
-      ov.remove();
+      ov.remove(); layerFade_();
       closeLayer(layer);
       resolve(v);
     }
@@ -1792,7 +1801,7 @@ function drawer(o) {
   function close() {
     if (closed) return;
     closed = true;
-    ov.remove(); d.remove();
+    ov.remove(); d.remove(); layerFade_();
     closeLayer(layer);
     if (o.onClose) o.onClose();
   }
@@ -2071,7 +2080,7 @@ App.page = function (name, init, opts) {
       var params = getParams();
       renderTopbar(name, params);
       var root = $('#app').firstElementChild;
-      root.classList.remove('hidden');
+      root.classList.remove('hidden'); root.classList.add('pg-enter');
     var ld = $('#page-loading'); if (ld) ld.remove();
       var flagged = u.mustChange || u.termsNeeded;
       var gate = u.mustChange ? forceNewPassword() : Promise.resolve();
