@@ -1032,7 +1032,7 @@
 <tr><th>標註</th><th>名稱</th><th>做什麼</th><th>詳見</th></tr>
 <tr><td><span class="co">1</span></td><td>專案名稱</td><td>旁邊的小圓標是專案狀態（<span class="sx-pill c-ok">運作中</span>、<span class="sx-pill c-warn">系統維護</span>、<span class="sx-pill c-bad">已停止</span>、<span class="sx-pill c-mute">已過期</span>…）。下方灰字一行是：專案代碼・招生期間（還沒開始加「（尚未開始）」、過了加「（已結束）」）・營期・遞補模式（手動／自動）・候補順序（報名時間／人工）。</td><td><a href="#settings">專案設定</a></td></tr>
 <tr><td><span class="co">2</span></td><td><span class="sx-btn">同步表單</span></td><td>立刻去 Google 表單抓新的回覆，並順便跑一次例行維護（把過期的人標成<span class="sx-pill c-bad">匯款逾期</span>、自動遞補）。營期結束後不再收報名，這個按鈕會變灰。</td><td>下方「同步表單」</td></tr>
-<tr><td><span class="co">3</span></td><td><span class="sx-btn">群發通知</span></td><td>依狀態一次寄信給很多人（營前通知或自訂訊息），也可以先寄一封給自己或排程寄出。</td><td><a href="#mail-bulk">群發通知</a></td></tr>
+<tr><td><span class="co">3</span></td><td><span class="sx-btn">群發通知</span></td><td>依狀態、或寄給名單上目前篩選出的人（營前通知或自訂訊息），也可以先寄一封給自己或排程寄出。</td><td><a href="#mail-bulk">群發通知</a></td></tr>
 <tr><td><span class="co">4</span></td><td><span class="sx-btn">匯出 PDF</span></td><td>把名單匯出成可列印的 PDF（點名單、分房表、報到表）。</td><td><a href="#export">匯出與名單欄位</a></td></tr>
 <tr><td><span class="co">5</span></td><td><span class="sx-btn">信件範本</span></td><td>修改這個專案的通知信內容。只有電腦版有。</td><td><a href="#mail">信件範本與群發</a></td></tr>
 <tr><td><span class="co">6</span></td><td><span class="sx-btn">預製表單</span></td><td>匯款回報、取消候補、取消報名、線上同意書四張表單的開關、連結與內容。只有電腦版有。</td><td><a href="#forms">預製表單</a></td></tr>
@@ -1838,7 +1838,7 @@
 <tr><td>交通方式的選項（一行一個）*</td><td>預設是高鐵、台鐵、客運、家長接送、其他。「怎麼來」和「怎麼離開」共用這些選項，最多 10 個，每個最多 20 字。叫「其他」的選項會多一格讓學員說明（必填，例如「自己騎機車」）。</td></tr>
 <tr><td>營服尺寸的選項（一行一個）*</td><td>預設是 S、M、L、XL，可以自己增加（例如 XS、2XL、3XL），最多 15 個。</td></tr>
 </table></div>
-<p><b>營服尺寸</b>併在交通方式調查裡，預設一起問：學員選完怎麼來、怎麼離開，下面再選一個營服尺寸（必填）。不需要時，取消這一列的<span class="sx-btn">一起調查營服尺寸</span>。填寫狀況會列出各尺寸幾件；在加尺寸之前就填過交通方式的人，學員專區會出現待辦「補填營服尺寸」，報到時也會提醒。名單篩選有「營服：M」「營服未填」，匯出 PDF 可選「營服尺寸」欄，報到卡片也會顯示「營服 M」。</p>
+<p><b>營服尺寸</b>併在交通方式調查裡，預設一起問：學員選完怎麼來、怎麼離開，下面再選一個營服尺寸（必填）。不需要時，取消這一列的<span class="sx-btn">一起調查營服尺寸</span>。填寫狀況會列出各尺寸幾件；在加尺寸之前就填過交通方式的人，學員專區會出現待辦「補填營服尺寸」，報到時也會提醒。名單篩選有獨立的<span class="sx-btn">營服</span>標籤（和<span class="sx-btn">交通</span>分開），可選「M」「未填」等，匯出 PDF 可選「營服尺寸」欄，報到卡片也會顯示「營服 M」。</p>
 <ol class="steps">
 <li>在學員管理頁按<span class="sx-btn">預製表單</span>，交通方式調查那一列按<span class="sx-btn">編輯內容</span>。</li>
 <li>寫好交通資訊，確認選項，按<span class="sx-btn c-primary">儲存</span>。</li>
@@ -2183,7 +2183,11 @@
 <p>要一次通知很多學員（例如營前行前通知、提醒簽同意書），在報名與學員管理頁按<span class="sx-btn">群發通知</span>。</p>
 <figure><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-img="bulk" alt="群發通知對話框" loading="lazy"><figcaption>圖：群發通知：<span class="co">1</span> 已排程的群發；<span class="co">2</span> 只寄給還沒簽同意書的人；<span class="co">3</span> 先寄一封給自己；<span class="co">4</span> 排程寄出；<span class="co">5</span> 預覽</figcaption></figure>
 <ol class="steps">
-<li>在<span class="sx-btn">收件對象（依狀態）</span>勾選要寄的狀態。預設只勾<span class="sx-pill c-ok">程序完成</span>；候補中、申請取消、報名取消要寄給他們才勾。</li>
+<li>選<span class="sx-btn">收件對象</span>：
+<ul>
+<li><span class="sx-btn">依狀態</span>：勾選要寄的狀態。預設只勾<span class="sx-pill c-ok">程序完成</span>；候補中、申請取消、報名取消要寄給他們才勾。</li>
+<li><span class="sx-btn">目前篩選出的 N 位</span>：寄給名單頁現在篩選出來的人（例如先篩「營服：未填」「第 2 隊」或搜尋，再按群發通知），下面會寫出用了哪些篩選、實際寄幾位（報名失敗、沒有信箱的不寄）。要換對象就關閉視窗、調整篩選再打開，寫好的內容會保留。排程寄出時寄給現在這批人。</li>
+</ul></li>
 <li><span class="co">2</span> 有開放線上同意書時，可以再勾 <span class="sx-btn">只寄給還沒簽同意書的人（含被要求重簽的）</span>。勾了而且還沒寫內容時，系統會切到特殊訊息並帶入範例：主旨「【營隊名稱】請完成同意書簽署」，內容附 {{簽署同意書按鈕}} 與 {{學員專區}}。</li>
 <li>選<span class="sx-btn">通知類型</span>：
 <ul>
