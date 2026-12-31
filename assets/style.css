@@ -878,3 +878,34 @@ a.tile-link:hover { text-decoration: underline; }
   .msgtpl-bar .msgtpl-sel { flex: 1 1 220px; max-width: 360px; }
   .msgtpl-new .input { flex: 1 1 180px; max-width: 280px; }
   .msgtpl-done:empty { display: none; }
+
+/* ---------- 12/31 動畫與視覺細節：進頁、換分頁、提示條、視窗關閉、減少動態 ---------- */
+/* 進頁：內容由下往上淡入（只在進場時有位移，結束後不留，不影響固定定位的東西） */
+.pg-enter { animation: cm-enter .34s cubic-bezier(.2, .8, .2, 1) backwards; }
+.tab-enter > * { animation: cm-enter .26s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes cm-enter { from { opacity: 0; transform: translateY(10px); } }
+/* 視窗、側邊面板：彈出時用比較柔的曲線 */
+.modal { animation: pop .24s cubic-bezier(.2, .8, .2, 1); }
+.drawer { animation: slide .26s cubic-bezier(.2, .8, .2, 1); }
+/* 視窗關掉：只剩暗底淡掉（內容已經拿掉，不擋點擊） */
+.layer-fade { position: fixed; inset: 0; z-index: 50; background: rgba(20, 28, 24, .3); pointer-events: none; animation: fade .2s ease reverse both; }
+/* 提示條：從下面彈上來，時間到往下淡出 */
+.toast { animation: cm-toast-in .3s cubic-bezier(.34, 1.4, .5, 1) both; }
+.toast.out { animation: cm-toast-out .22s ease both; }
+@keyframes cm-toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes cm-toast-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+/* 分頁、標籤按下去縮一點；開關用有彈性的曲線 */
+.tabs button, .chip { -webkit-tap-highlight-color: transparent; }
+.chip { transition: background .15s, border-color .15s, color .15s, transform .12s; }
+.tabs button:active, .chip:active { transform: scale(.96); }
+.tabs button { transition: background .18s, color .18s, box-shadow .18s, transform .12s; }
+.switch::after { transition: transform .3s cubic-bezier(.34, 1.4, .5, 1); }
+/* 頂端列：往下捲時慢慢出現陰影（支援捲動動畫的瀏覽器才有） */
+@supports (animation-timeline: scroll()) {
+  .topbar { animation: cm-topbar linear both; animation-timeline: scroll(root); animation-range: 0 80px; }
+  @keyframes cm-topbar { to { box-shadow: 0 10px 30px rgba(20, 40, 35, .12); } }
+}
+/* 系統設定「減少動態」：動畫幾乎立刻結束、不重複 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
