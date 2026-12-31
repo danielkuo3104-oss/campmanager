@@ -137,6 +137,8 @@
     .pt-dlg-btns { display: flex; gap: 8px; flex-wrap: wrap; }
     @media (min-width: 521px) { .pt-mask { align-items: center; } }
     @media (max-width: 520px) { .pt-row { grid-template-columns: 1fr; } .pt-body { padding: 20px 16px; } .pt-blk { padding: 18px 16px; } }
+    /* 手機：登入按鈕整排寬，大拇指好按 */
+    @media (max-width: 520px) { #pt-login button[type=submit] { width: 100%; } }
   </style>
 </head>
 <body>
