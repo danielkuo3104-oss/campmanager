@@ -60,6 +60,7 @@
       <button class="chip chip-drop hidden" type="button" id="st-consent-filter" aria-haspopup="menu" aria-expanded="false"></button>
       <button class="chip chip-drop hidden" type="button" id="st-squad-filter" aria-haspopup="menu" aria-expanded="false"></button>
       <button class="chip chip-drop hidden" type="button" id="st-transport-filter" aria-haspopup="menu" aria-expanded="false"></button>
+      <button class="chip chip-drop hidden" type="button" id="st-size-filter" aria-haspopup="menu" aria-expanded="false"></button>
       <button class="btn sm ghost" type="button" id="st-saved" aria-haspopup="menu">常用篩選</button>
       <span class="spacer"></span>
       <div class="seg seg-sm hidden" id="st-order" role="radiogroup" aria-label="排序">
@@ -96,6 +97,13 @@ App.page('students', function (root, params) {
   var shownList = [];         // 目前篩選後顯示的學員
   var consentSet = {};        // 同意書（可複選），見 CONSENT_FILTERS；空的代表全部
   var transportSet = {};      // 交通方式（可複選）：'none' 還沒填、'a:高鐵' 來程、'l:高鐵' 回程；空的代表全部
+  var sizeSet = {};           // 營服尺寸（可複選）：'znone' 還沒選、'z:M'；和交通分開的篩選標籤（常用篩選、網址仍存在 transport 裡，前綴 z 分辨）
+  /** transport 字串（網址、常用篩選）拆成交通與營服兩組 */
+  function splitTransport(str) {
+    var all = toSet(str);
+    transportSet = {}; sizeSet = {};
+    keysOf(all).forEach(function (k) { if (k === 'znone' || k.slice(0, 2) === 'z:') sizeSet[k] = true; else transportSet[k] = true; });
+  }
   /** 'a,b' → {a: true, b: true}（網址參數、常用篩選都用逗號分隔） */
   function toSet(str) {
     var o = {};
@@ -104,7 +112,8 @@ App.page('students', function (root, params) {
   }
   function keysOf(o) { return Object.keys(o).filter(function (k) { return o[k]; }); }
   // 主選單的今日待辦、其他頁面的連結：直接套用對應篩選（filter、consent、squad 都可用逗號複選）
-  fset = toSet(params.filter); consentSet = toSet(params.consent); squadSet = toSet(params.squad); transportSet = toSet(params.transport);
+  fset = toSet(params.filter); consentSet = toSet(params.consent); squadSet = toSet(params.squad); splitTransport(params.transport);
+  if (params.size) keysOf(toSet(params.size)).forEach(function (k) { sizeSet[k === 'none' ? 'znone' : k.slice(0, 2) === 'z:' ? k : 'z:' + k] = true; });
   var ISSUE_TAG = { id: '身分證有誤', email: '信箱有誤', phone: '電話有誤', dup: '可能重複', group: '團報超過上限', mail: '信件寄不出' };
   /** 標籤滑過時，說明之後怎麼處理（各種問題不一樣） */
   var ISSUE_HINT = { id: '報名信已提醒更正', email: '報名信已提醒更正', phone: '報名信已提醒更正', dup: '請點開比對，確認是不是同一人報名兩次', group: '超過的人沒有保留名額，請和團報聯絡人確認', mail: '請確認信箱正確後，從「操作」補寄' };
@@ -186,6 +195,8 @@ App.page('students', function (root, params) {
     if (qs.length && D && D.project.squads > 0) parts.push(qs.map(squadLabel).join('、'));
     var ts = keysOf(transportSet);
     if (ts.length) parts.push(ts.map(transportLabel).join(' 或 '));
+    var zs = keysOf(sizeSet);
+    if (zs.length) parts.push(zs.map(transportLabel).join(' 或 '));
     var q = rawSearch === undefined ? $('#st-search', root).value.trim() : rawSearch;
     if (q) parts.push('搜尋「' + q + '」');
     return parts.join('＋');
@@ -265,6 +276,8 @@ App.page('students', function (root, params) {
     if (qs.length && D.project.squads > 0 && qs.indexOf(String(s.squad === '' ? 0 : s.squad)) < 0) return false;
     var ts = keysOf(transportSet);
     if (ts.length && !ts.some(function (k) { return transportIs(s, k); })) return false;
+    var zs = keysOf(sizeSet);
+    if (zs.length && !zs.some(function (k) { return transportIs(s, k); })) return false;
     if (search) {
       var hay = (s.name + ' ' + s.email + ' ' + Object.keys(s.data).map(function (k) { return s.data[k]; }).join(' ')).toLowerCase();
       if (hay.indexOf(search) < 0) return false;
@@ -364,6 +377,10 @@ App.page('students', function (root, params) {
     var tsOn = (p.forms || []).some(function (x) { return x.kind === 'transport' && x.open; }) || D.students.some(lastTransport);
     if (!tsOn) transportSet = {};
     $('#st-transport-filter', root).classList.toggle('hidden', !tsOn);
+    // 營服尺寸：交通方式調查有問尺寸、或已經有人選過時才出現（獨立一個標籤，不用點開交通才看得到）
+    var zsOn = sizeChoices().length > 0;
+    if (!zsOn) sizeSet = {};
+    $('#st-size-filter', root).classList.toggle('hidden', !zsOn);
     if (!$('#st-trend', root).classList.contains('hidden')) renderTrend();
     renderTable();
   }
@@ -530,6 +547,11 @@ App.page('students', function (root, params) {
     tb.textContent = '交通：' + (ts.length ? (ts.length > 2 ? ts.length + ' 個' : ts.map(transportLabel).join('、')) : '全部') + ' ▾';
     tb.classList.toggle('on', !!ts.length);
     tb.setAttribute('aria-label', '依交通方式篩選（可複選），目前：' + (ts.length ? ts.map(transportLabel).join('、') : '全部'));
+    var zs = keysOf(sizeSet), zb = $('#st-size-filter', root);
+    var zl = function (k) { return k === 'znone' ? '未填' : k.slice(2); };
+    zb.textContent = '營服：' + (zs.length ? (zs.length > 3 ? zs.length + ' 個' : zs.map(zl).join('、')) : '全部') + ' ▾';
+    zb.classList.toggle('on', !!zs.length);
+    zb.setAttribute('aria-label', '依營服尺寸篩選（可複選），目前：' + (zs.length ? zs.map(zl).join('、') : '全部'));
     var box = $('#st-active', root);
     var d = describeFilter();
     box.classList.toggle('hidden', !d);
@@ -539,7 +561,7 @@ App.page('students', function (root, params) {
     $('button', box).addEventListener('click', clearFilters);
   }
   function clearFilters() {
-    fset = {}; consentSet = {}; squadSet = {}; transportSet = {}; search = '';
+    fset = {}; consentSet = {}; squadSet = {}; transportSet = {}; sizeSet = {}; search = '';
     $('#st-search', root).value = '';
     render();
   }
@@ -564,11 +586,26 @@ App.page('students', function (root, params) {
     var cs = transportChoices();
     items.push({ header: '怎麼來' }); cs.forEach(function (c) { add('a:' + c); });
     items.push({ header: '怎麼離開' }); cs.forEach(function (c) { add('l:' + c); });
-    var tf = (D.project.forms || []).filter(function (x) { return x.kind === 'transport'; })[0] || {}, zs = (tf.sizeOn !== false ? tf.sizeChoices || [] : []).slice();
-    D.students.forEach(function (x) { var t = lastTransport(x); if (t && t.size && zs.indexOf(t.size) < 0) zs.push(t.size); });
-    if (zs.length) { items.push({ header: '營服尺寸' }); add('znone'); zs.forEach(function (z) { add('z:' + z); }); }
     items.push({ sep: true }, { label: '清除交通篩選', onClick: function () { transportSet = {}; renderTable(); } });
     popMenu($('#st-transport-filter', root), items);
+  }
+  /** 營服尺寸的選項：專案設定的尺寸，加上學員選過、後來被拿掉的尺寸 */
+  function sizeChoices() {
+    var tf = (D.project.forms || []).filter(function (x) { return x.kind === 'transport'; })[0] || {}, zs = (tf.sizeOn !== false ? tf.sizeChoices || [] : []).slice();
+    D.students.forEach(function (x) { var t = lastTransport(x); if (t && t.size && zs.indexOf(t.size) < 0) zs.push(t.size); });
+    return zs;
+  }
+  function openSizeMenu() {
+    var live = D.students.filter(function (x) { return tier(x) < 4; });
+    var items = [{ header: '營服尺寸（可複選，符合任一個就顯示）' }];
+    function add(k) {
+      items.push({ label: (k === 'znone' ? '還沒選' : k.slice(2)) + '（' + live.filter(function (x) { return transportIs(x, k); }).length + '）', checked: !!sizeSet[k],
+        onClick: function (on) { if (on) sizeSet[k] = true; else delete sizeSet[k]; renderTable(); } });
+    }
+    add('znone');
+    sizeChoices().forEach(function (z) { add('z:' + z); });
+    items.push({ sep: true }, { label: '清除營服篩選', onClick: function () { sizeSet = {}; renderTable(); } });
+    popMenu($('#st-size-filter', root), items);
   }
   function openSquadMenu() {
     var n = D.project.squads || 0;
@@ -2020,6 +2057,10 @@ App.page('students', function (root, params) {
     var statuses = Object.keys(D.statuses).map(function (k) { return D.statuses[k]; }).filter(function (x) { return x !== '報名失敗'; });
     var body = el('<form style="display:flex;flex-direction:column;gap:14px" onsubmit="return false">' +
       '<div class="bulk-sched" data-nodirty></div>' +
+      '<div class="field bulk-target"><span class="small muted">收件對象</span><div class="row wrap" style="gap:14px;margin-top:6px">' +
+      '<label class="check"><input type="radio" name="target" value="status" checked><span>依狀態</span></label>' +
+      '<label class="check"><input type="radio" name="target" value="shown"><span class="bulk-shown-label">目前篩選出的人</span></label>' +
+      '</div><span class="hint bulk-shown-hint hidden"></span></div>' +
       '<div class="field bulk-st"><span class="small muted">收件對象（依狀態）</span><div class="row wrap" style="gap:14px;margin-top:6px">' +
       statuses.map(function (x) { return '<label class="check"><input type="checkbox" name="st" value="' + esc(x) + '"' + (x === '程序完成' ? ' checked' : '') + '><span>' + esc(x) + '</span></label>'; }).join('') +
       '</div><span class="hint">只寄給勾選的狀態；候補中、申請取消、報名取消預設不勾，要寄給他們才勾。</span></div>' +
@@ -2044,12 +2085,39 @@ App.page('students', function (root, params) {
       body.elements.subject.value = '【{{營隊名稱}}】請完成同意書簽署';
       bodyEd.value = ('{{姓名}} 您好：\n\n我們還沒有收到您的同意書，請在營隊開始前完成簽署（未滿 18 歲需要家長一起簽名）。\n{{簽署同意書按鈕}}\n{{學員專區}}');
     });
+    $$('input[name=target]', body).forEach(function (r) { r.addEventListener('change', function () { bulkTargetView(body); }); });
     body.elements.code.addEventListener('change', function () {
       $$('[data-for]', body).forEach(function (x) { x.classList.toggle('hidden', x.getAttribute('data-for') !== body.elements.code.value); });
     });
     return body;
   }
+  var bulkShownIds = [];   // 打開群發視窗時，名單頁篩選出的學員（依名單順序）
+  function bulkShownMode(body) { var r = $('input[name=target]:checked', body); return !!r && r.value === 'shown'; }
+  /** 收件對象切換：「目前篩選出的人」不看狀態與同意書勾選 */
+  function bulkTargetView(body) {
+    var shown = bulkShownMode(body);
+    $('.bulk-st', body).classList.toggle('hidden', shown);
+    if (body.elements.unsigned) body.elements.unsigned.closest('label').classList.toggle('hidden', shown);
+    $('.bulk-shown-hint', body).classList.toggle('hidden', !shown);
+  }
+  /** 每次打開群發視窗：用名單頁現在的篩選結果更新「目前篩選出的人」 */
+  function bulkRefreshShown(body) {
+    bulkShownIds = shownList.map(function (x) { return x.id; });
+    var n = shownList.filter(function (x) { return x.status !== '報名失敗' && x.email; }).length;
+    var d = describeFilter();
+    var radio = $('input[name=target][value=shown]', body);
+    $('.bulk-shown-label', body).textContent = '目前篩選出的 ' + bulkShownIds.length + ' 位';
+    radio.disabled = !bulkShownIds.length;
+    if (!bulkShownIds.length && radio.checked) $('input[name=target][value=status]', body).checked = true;
+    $('.bulk-shown-hint', body).textContent = '名單頁目前的篩選：' + (d || '全部（沒有篩選）') + '。實際寄給其中 ' + n + ' 位（報名失敗、沒有信箱的不寄）。要換對象，請關閉視窗調整篩選後再打開，寫好的內容會保留。';
+    bulkTargetView(body);
+  }
   function bulkOpts(body) {
+    if (bulkShownMode(body)) return {
+      statuses: [], ids: bulkShownIds.slice(), filterDesc: describeFilter() || '全部',
+      code: body.elements.code.value, message: body.elements.message.value,
+      subject: body.elements.subject.value, body: body.elements.body.value
+    };
     return {
       statuses: $$('input[name=st]:checked', body).map(function (i) { return i.value; }),
       consent: body.elements.unsigned && body.elements.unsigned.checked ? 'unsigned' : '',
@@ -2061,7 +2129,8 @@ App.page('students', function (root, params) {
   function bulkCheck(body, selfTest) {
     clearFieldErrors(body);
     var o = bulkOpts(body);
-    if (!selfTest && !o.statuses.length) { fieldError($('input[name=st]', body), '請至少勾選一種狀態'); return false; }   // 寄給自己不看狀態
+    if (o.ids && !o.ids.length) { fieldError($('input[name=target][value=shown]', body), '目前篩選結果沒有學員'); return false; }
+    if (!selfTest && !o.ids && !o.statuses.length) { fieldError($('input[name=st]', body), '請至少勾選一種狀態'); return false; }   // 寄給自己不看狀態
     if (o.code === 'CUSTOM' && !o.subject.trim()) { fieldError(body.elements.subject, '請填寫主旨'); return false; }
     if (o.code === 'CUSTOM' && !o.body.trim()) { fieldError(body.elements.body, '請填寫內容'); return false; }
     return true;
@@ -2089,6 +2158,7 @@ App.page('students', function (root, params) {
     if (!bulkBody) { bulkBody = bulkForm(); bulkBase = undefined; }
     var body = bulkBody;
     drawScheduled($('.bulk-sched', body));
+    bulkRefreshShown(body);
     if (bulkBase === undefined) setTimeout(function () { bulkBase = formSnapshot(body); }, 70);
     modal({
       title: '群發通知', desc: '寄出前會再顯示收件人數與信件預覽', body: body, wide: true, base: bulkBase,
@@ -2107,7 +2177,7 @@ App.page('students', function (root, params) {
           var d0 = new Date(Date.now() + 3600000);
           var def = d0.getFullYear() + '-' + pad(d0.getMonth() + 1) + '-' + pad(d0.getDate()) + 'T' + pad(d0.getHours()) + ':00';
           return formDialog({
-            title: '排程寄出', okLabel: '排程', desc: '到時間由系統的定時工作寄出（約 5 分鐘內），收件人依當時的狀態決定。排程後可在群發視窗最上方取消。',
+            title: '排程寄出', okLabel: '排程', desc: o.ids ? '到時間由系統的定時工作寄出（約 5 分鐘內），寄給現在篩選出的這 ' + o.ids.length + ' 位（到時候已報名失敗的不寄）。排程後可在群發視窗最上方取消。' : '到時間由系統的定時工作寄出（約 5 分鐘內），收件人依當時的狀態決定。排程後可在群發視窗最上方取消。',
             fields: [{ name: 'at', label: '寄出時間', type: 'datetime-local', required: true, value: def }],
             check: function (v) { var t = new Date(v.at); return isNaN(t) ? { name: 'at', msg: '請選擇日期與時間' } : t.getTime() < Date.now() + 5 * 60000 ? { name: 'at', msg: '至少要在 5 分鐘之後' } : ''; },
             submit: function (v) { return api('scheduleBulk', prefix, o, new Date(v.at).toISOString()).then(function () { return v; }); }
@@ -2696,7 +2766,7 @@ App.page('students', function (root, params) {
     fset = toSet(x.filter);
     consentSet = toSet(x.consent);
     squadSet = toSet(x.squad);
-    transportSet = toSet(x.transport);
+    splitTransport(x.transport);
     search = String(x.search || '').toLowerCase();
     $('#st-search', root).value = x.search || '';
     render();
@@ -2718,7 +2788,7 @@ App.page('students', function (root, params) {
       title: '存成常用篩選', okLabel: '儲存', desc: '目前條件：' + desc + '。只有你看得到，下次在「常用篩選」一鍵套用。',
       fields: [{ name: 'name', label: '名稱', required: true, placeholder: '例如：已繳費未簽同意書' }],
       check: function (v) { return v.name.trim().length > 30 ? { name: 'name', msg: '名稱最多 30 個字' } : ''; },
-      submit: function (v) { return api('saveFilter', prefix, { name: v.name.trim(), filter: keysOf(fset).join(','), consent: keysOf(consentSet).join(','), squad: keysOf(squadSet).join(','), transport: keysOf(transportSet).join(','), search: $('#st-search', root).value.trim() }); }
+      submit: function (v) { return api('saveFilter', prefix, { name: v.name.trim(), filter: keysOf(fset).join(','), consent: keysOf(consentSet).join(','), squad: keysOf(squadSet).join(','), transport: keysOf(transportSet).concat(keysOf(sizeSet)).join(','), search: $('#st-search', root).value.trim() }); }
     }).then(function (list) {
       if (!list) return;
       D.savedFilters = list;
@@ -2889,6 +2959,7 @@ App.page('students', function (root, params) {
   applyDensity();
   $('#st-squad-filter', root).addEventListener('click', function (e) { e.stopPropagation(); if (e.currentTarget.getAttribute('aria-expanded') === 'true') closePopMenu(); else openSquadMenu(); });
   $('#st-transport-filter', root).addEventListener('click', function (e) { e.stopPropagation(); if (e.currentTarget.getAttribute('aria-expanded') === 'true') closePopMenu(); else openTransportMenu(); });
+  $('#st-size-filter', root).addEventListener('click', function (e) { e.stopPropagation(); if (e.currentTarget.getAttribute('aria-expanded') === 'true') closePopMenu(); else openSizeMenu(); });
   $('#st-consent-filter', root).addEventListener('click', function (e) { e.stopPropagation(); if (e.currentTarget.getAttribute('aria-expanded') === 'true') closePopMenu(); else openConsentMenu(); });
   /** 匯出 PDF 的程式在 assets/export.js；沒載到（檔案沒上傳、舊快取）就現場補載一次 */
   function withExport(fn) {
